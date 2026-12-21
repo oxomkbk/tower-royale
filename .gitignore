@@ -1,0 +1,10 @@
+node_modules
+docs
+tools
+__MACOSX
+接口.txt
+screenshot/*.png
+.env
+.env.*
+.DS_Store
+Thumbs.db

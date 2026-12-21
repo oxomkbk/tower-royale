@@ -1,0 +1,27 @@
+{
+  "name": "canglan-canyon",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "苍澜神域 — original browser-based 3D 5v5 MOBA built with Three.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:sim": "node tools/simtest.mjs",
+    "test:wild": "node tools/wildtest.mjs && node tools/trialtest.mjs && node tools/hunttest.mjs && node tools/footworktest.mjs && node tools/followtest.mjs && node tools/dueltest.mjs && node tools/autotest.mjs",
+    "test:gait": "node tools/gaittest.mjs",
+    "test:replay": "node tools/replaytest.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "meshoptimizer": "^1.3.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "sharp": "^0.35.6",
+    "vite": "^8.4.2"
+  }
+}

@@ -1,0 +1,24 @@
+/* Menus: the same quiet surface as the match HUD. Brush lettering is kept for the title, hero names and results; everything you read or click uses the UI face. */
+:root{--glass:linear-gradient(rgba(12,20,27,.95),rgba(9,15,21,.96));--dim:#aab6ba}
+.panel{background:var(--glass);border-radius:8px;box-shadow:0 0 0 1px rgba(206,184,140,.38),0 16px 44px rgba(0,0,0,.46)}
+.panel:after{display:none}
+h4,h5{font-family:var(--sans);font-weight:600;letter-spacing:0}
+.b1,.hm b,.hnav button,.crest b,.hrec b,.back,.mname,.roles button,.hcard span,.skins button,.ltabs button,.comp b,.diffs button,.hdiff,.mw nav button,.pres button,.hname b,.toast,.bld em,.recs div b,.mvp b{font-family:var(--sans);letter-spacing:0;text-indent:0}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #ffe3a0;outline-offset:2px}
+.b1{border-image-source:none;border-radius:6px;padding:0 22px;min-height:40px;font-size:15px;font-weight:600;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 1px rgba(206,184,140,.5);color:#f1eee6}
+.b1:hover{filter:none;background:rgba(255,255,255,.15)}.b1.on{background:#d9bd86;color:#21170a}.b1.on:hover{background:#e9cf9a}.b1.sm{padding:0 14px;min-height:34px;font-size:14px}
+.b1:disabled{filter:none;opacity:.45}
+/* home */
+.hm b{font-size:20px;font-weight:600}.hm small{font-size:14px}.hm em{font-size:14px}.crest b{font-size:17px;font-weight:600}.crest span{font-size:14px}.hnav button{font-size:15px;font-weight:500}.hrec b{font-size:15px}.hrec,.hrec .dim,.hrec small{font-size:14px}.hdiff,.hdiff button{font-size:15px}
+.ttl p{display:none}
+/* hero select */
+.hcard span{font-size:15px;font-weight:600}.ltabs button{font-size:16px;font-weight:600;padding:6px 20px 9px}.skd,.skd .cost,.skd h4 small,.lab{font-size:14px}.skd h4{font-size:19px}
+.comp .c{width:70px}.comp b{font-size:14px;font-weight:600}.comp small{font-size:13px}.comp .p{clip-path:none;border-radius:6px;width:46px;height:46px}
+.diffs button{font-size:14px;font-weight:500;padding:8px 10px;white-space:nowrap}.back{font-size:16px}.mname{border-image-source:none;font-size:15px;padding:5px 14px;border-radius:6px;background:rgba(12,20,27,.8);box-shadow:inset 0 0 0 1px rgba(206,184,140,.4)}
+.skins button{font-size:14px;font-weight:500;width:104px}.skins button i{border:0;border-radius:6px;box-shadow:0 0 0 1px rgba(206,184,140,.5)}.skins .on i{box-shadow:0 0 0 2px #ffe3a0}
+.lmid .hint{font-size:13px}.hname b{font-size:14px}
+/* settings, codex, results */
+.mw nav button{font-size:15px;font-weight:500}.mw nav button.on{background:rgba(217,189,134,.18)}.pres button{font-size:16px;font-weight:600;border-radius:6px}.pres button small{font-size:13px;font-weight:400;line-height:1.4}
+#result table,.tipb{font-size:14px}
+@media (max-width:1250px),(max-height:620px){.comp .c{width:54px}.comp .p{width:34px;height:34px}.comp small,.comp b{font-size:12px}.hm b{font-size:16px}.hm small,.hm em{font-size:12px}.b1{min-height:34px;padding:0 14px;font-size:14px}.skins button{width:88px}}
+.lmid .hquote{font-family:var(--sans);font-size:18px;letter-spacing:.04em;margin-bottom:12px}

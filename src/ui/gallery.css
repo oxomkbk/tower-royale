@@ -1,0 +1,202 @@
+/* Ink, jade and beaten gold • lobby and loading */
+#home{--gutter:clamp(25px,3.5vw,98px);--unit:min(1vw,1.84vh);--ivory:#fff3d7;--hu:#dab674;
+  overflow:hidden;isolation:isolate;background:none;animation:arrive .42s ease-out both;transition:opacity .24s;pointer-events:auto}
+@keyframes arrive{from{opacity:0}to{opacity:1}}
+#home.bye{animation:none;opacity:0;pointer-events:none}
+#home .splashArt,#home .wash,#home .embers{position:absolute;pointer-events:none;inset:0}
+.splashArt{background:#05242e url('/assets/gallery/azure.png') center 30%/cover no-repeat;transition:opacity .6s;z-index:-3}
+#home.live .splashArt{opacity:0}
+#home .wash{z-index:-2;background:
+ linear-gradient(90deg,#020f19a8,transparent 30%,transparent 73%,#05182454),
+ linear-gradient(0deg,#020f17f5 0%,#04121e85 12%,transparent 29%,transparent 85%,#0012207d),
+ radial-gradient(ellipse 34% 56% at 99% 69%,#03131df5 4%,#04171cc2 43%,transparent)}
+#home.live .wash{background:linear-gradient(90deg,#000d1948,transparent 22%,transparent 61%,#001322bd),linear-gradient(0deg,#061421,transparent 26%,transparent 80%,#03162793)}
+.embers{z-index:-1;overflow:hidden}
+.embers i{position:absolute;width:2px;height:3px;opacity:0;background:#fffddb;border-radius:70% 10%;box-shadow:0 0 4px #ffe698,0 0 13px 3px #d692356e;animation:flyGold 8s linear infinite}
+.embers i:nth-child(3n){width:4px;height:7px}
+@keyframes flyGold{0%{opacity:0;transform:translate(-6vw,24vh) rotate(50deg)}30%{opacity:.78}70%{opacity:.44}100%{opacity:0;transform:translate(4vw,-12vh) rotate(240deg)}}
+.harbor{position:absolute;top:3vh;left:var(--gutter);right:var(--gutter);display:flex;gap:clamp(10px,1.2vw,30px);align-items:center}
+#home button{transition:filter .24s,color .15s,transform .2s,background-color .22s}
+#home button:hover{filter:brightness(1.24)}
+#home button:active{transform:scale(.97)}
+.harbor .profile{display:flex;align-items:center;gap:13px;text-align:left;color:var(--ivory);text-shadow:0 1px 4px #000}
+.profile b{font:600 clamp(15px,1.2vw,26px) var(--serif);letter-spacing:.15em}
+.profile small{display:block;font:400 clamp(11px,.86vw,18px) var(--sans);color:#d5d6c6;letter-spacing:.1em;margin-top:4px}
+.medal{width:clamp(46px,4.25vw,88px);aspect-ratio:1;display:grid;position:relative;place-items:center;color:#e7c28a}
+.medal i{display:block;background-size:cover;width:79%;height:79%;border-radius:50%}
+.medal svg{position:absolute;inset:0}
+.option{width:clamp(37px,3vw,62px);aspect-ratio:1;display:grid;place-items:center;
+ border-radius:50%;background:radial-gradient(#112e36b5,#02131dcb);border:1px solid #efcf8a80;box-shadow:0 3px 14px #0004,inset 0 0 0 3px #08131988}
+.option:hover{background-color:#1e5f62;border-color:#efdbb3}
+.option .ico{width:59%;height:59%}
+.wordmark{font-size:clamp(60px,calc(var(--unit)*10),260px);position:absolute;left:var(--gutter);top:19%;pointer-events:none}
+.nameplate{position:relative;width:2em;height:2.66em;font:400 1em/.92 var(--brush);letter-spacing:-.04em;
+ filter:drop-shadow(0 5px 3px #07141bd6) drop-shadow(0 0 20px #03152682);transform:rotate(-5deg)}
+.nameplate span{position:absolute;top:0;left:0;color:transparent;background:linear-gradient(120deg,#fffce9 30%,#f8dda4 65%,#c08844);
+ background-clip:text;writing-mode:vertical-rl;white-space:nowrap;-webkit-text-stroke:.015em #ffdc9e55}
+.nameplate span:nth-child(2){left:.92em;top:.58em}
+.nameplate small{position:absolute;left:2.05em;bottom:0;writing-mode:vertical-rl;font:600 .12em/1 var(--serif);color:#fff3d8;letter-spacing:.06em;
+ background:#9f241d;padding:.44em .35em;border:1px solid #ffdfbb;outline:2px solid #8a271e;border-radius:2px;transform:rotate(3deg)}
+.verse{display:flex;gap:.56em;align-items:center;justify-content:center;position:relative;margin-top:1.8em;font:500 .119em/1.2 var(--serif);letter-spacing:.23em;color:var(--ivory);text-shadow:0 1px 7px #000,0 2px 3px #001722}
+.verse:before,.verse:after{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,var(--hu))}
+.verse:after{transform:rotate(180deg)}
+.verse i{width:.36em;height:.36em;background:#ffdd97;transform:rotate(45deg);box-shadow:0 0 5px #ffe386aa}
+/* Selection is position-stable. The same frame accommodates all five modes. */
+.choices{position:absolute;bottom:4.6vh;right:var(--gutter);width:clamp(310px,25vw,600px);display:grid;gap:clamp(3px,.6vh,10px);
+ font-size:clamp(16px,1.45vw,36px)}
+.modeCard{display:flex;align-items:center;position:relative;text-align:left;color:#f8e9ce;gap:.85em;height:8.1vh;
+ padding:0 1.1em 0 .94em;isolation:isolate;background:linear-gradient(96deg,transparent,#051d29a3 16%,#071a22b5 78%,transparent);
+ text-shadow:0 1px 4px #061217}
+.modeCard::after,.modeCard::before{content:"";position:absolute;left:0;right:0;height:1px;bottom:0;z-index:-1;background:linear-gradient(90deg,transparent,#b7a58088 22%,#d3be8d52 80%,transparent)}
+.modeCard:first-child::before{top:0}
+.modeCard.on{color:#fff2c3;background:transparent;transform:translateX(-.7em)}
+.modeCard.on:before,.modeCard.on:after{inset:0;height:auto;clip-path:polygon(0 50%,5.4% 0,96% 0,100% 50%,96% 100%,5.4% 100%)}
+.modeCard.on:before{background:linear-gradient(110deg,#9c713d,#fff3bd 25%,#c39753 63%,#ffe5aa)}
+.modeCard.on:after{inset:1.5px 2px;background:radial-gradient(ellipse at 24% 120%,#2fd4c188,transparent 60%),var(--lat),linear-gradient(100deg,#105051,#0a383f 60%,#0b272f)}
+.modeCard:hover:not(.on){background-color:#1a696950;transform:translateX(-4px)}
+.modeCard .sigil{position:relative;width:2.1em;flex:none;aspect-ratio:1;display:grid;place-items:center}
+.modeCard .ico{width:85%;height:85%;filter:drop-shadow(0 0 7px #ffeab335)}
+.modeCard .modeText{flex:1}
+.modeCard b{display:block;font:600 1em/1.2 var(--serif);letter-spacing:.14em;white-space:nowrap}
+.modeCard small{display:block;margin-top:.4em;font:400 max(12px,.6em)/1.25 var(--sans);letter-spacing:.065em;color:#b5c8c7}
+.modeCard em{font:400 max(12px,.61em)/1 var(--sans);letter-spacing:.035em;color:#c4ccbf}
+.modeCard.on small,.modeCard.on em{color:#dfebdf}
+.modeCard .choiceGem{width:.32em;height:.32em;transform:rotate(45deg);border:1px solid #b6a784}
+.modeCard.on .choiceGem{background:#fff3bb;border-color:#ffdf82;box-shadow:0 0 9px 2px #ffda7887}
+.difficulty{display:flex;gap:1%;align-items:center;justify-content:space-between;font-size:max(13px,.71em);margin:1.8vh .3em 1vh;white-space:nowrap}
+.difficulty span{color:#c1ccc6;letter-spacing:.06em}
+.difficulty button{padding:.36em .5em;color:#c7d4d1;font-weight:500;border-bottom:2px solid transparent}
+.difficulty button.on{color:#ffe5aa;border-color:#ffda90;background:linear-gradient(transparent,#e8b55826)}
+#home .cta,#lobby .cta{white-space:nowrap;display:grid;place-items:center;color:#452911;font-family:var(--serif);font-weight:700;padding:0;isolation:isolate;text-indent:.25em;letter-spacing:.25em;
+  border:none;border-image-source:none;background:linear-gradient(180deg,#fff5c3,#d89946 22%,#ffd890 64%,#fef3b8 89%,#b57b34);clip-path:polygon(5% 0,95% 0,100% 50%,95% 100%,5% 100%,0 50%);height:8.4vh;
+  font-size:min(1.4em,3.8vh)}
+#home .cta:before,#lobby .cta:before{content:"";position:absolute;z-index:-1;inset:3px;
+  background:radial-gradient(ellipse at top,#fffadd,transparent 58%),linear-gradient(175deg,#ffe7a0,#e7b564 68%,#c88a40);clip-path:inherit}
+.cta span:before,.cta span:after{content:"";position:absolute;width:.23em;height:.23em;top:45%;transform:rotate(45deg);background:#a56628;outline:1px solid #a56628;outline-offset:3px;left:-1em}
+.cta span:after{left:auto;right:-1em}
+.voyage{position:absolute;display:flex;bottom:4.4vh;left:var(--gutter);align-items:center;gap:clamp(22px,2.95vw,80px)}
+.voyage button{display:grid;justify-items:center;gap:.42em;letter-spacing:.14em;text-indent:.14em;font:500 clamp(15px,1.15vw,26px)/1.2 var(--serif);color:#fff1d2;position:relative;text-shadow:0 2px 4px #000}
+.voyage .ico{width:2.18em;height:2.18em;filter:drop-shadow(0 2px 5px #041118)}
+.voyage button:hover{transform:translateY(-5px);color:white}
+.voyage button+button:before{content:"";height:1.88em;width:1px;background:linear-gradient(transparent,#edce8d8f,transparent);position:absolute;left:clamp(-40px,-1.47vw,-11px);top:15%}
+.displayMode{position:absolute;left:50%;bottom:5vh;transform:translateX(-50%);display:flex;align-items:center;gap:.55em;padding:.54em 1.15em;border-radius:2em;border:1px solid #dec29180;color:#f8e2b7;background:#081921ac;font-size:clamp(13px,1vw,22px);letter-spacing:.08em}
+#home .displayMode:active{transform:translateX(-50%) scale(.97)}
+#load{background:radial-gradient(ellipse,#03212f40,#011323ae),url('/assets/gallery/celestial.png') center 40%/cover}
+#load:before{opacity:1;background:linear-gradient(0deg,#020e19 1%,transparent 65%)}
+#load .emb{display:none}
+#load h1{margin-top:26vh;letter-spacing:.05em;filter:drop-shadow(0 3px 16px #021824d1)}
+#load .sub{color:#fff4dc;text-shadow:0 2px 6px #01131e}
+#load .lb{height:3px;background:#cfdddfa1;box-shadow:0 0 15px #0d2229}
+#load .ls{color:#deebec}
+#load .ls:after{content:attr(data-percent);color:#ffe3a4;margin-left:.65em;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){#home,#load,#home *,#home *:after,#lobby *,#vs *{animation:none!important;transition:none!important}}
+@media(max-height:640px),(max-width:1050px){
+ #home{--gutter:2.5vw}.choices{font-size:clamp(14px,1.7vw,18px);width:clamp(245px,29vw,330px);bottom:3.5vh}.modeCard{height:8.6vh;gap:.6em}
+ .modeCard small{margin-top:.14em}.modeCard em{font-size:11px}.difficulty{font-size:12px;margin:.6vh .33em}
+ .wordmark{top:18%}.profile .medal{width:40px}.option{width:32px}.voyage{gap:2.7vw}.voyage button{font-size:13px}
+ .displayMode{left:49%;bottom:4vh;font-size:12px}
+}
+@media(max-height:530px),(max-width:760px){
+ .choices{bottom:3vh;gap:3px;width:clamp(210px,29vw,285px)}.modeCard .sigil{width:1.65em}
+ .modeCard small,.modeCard .choiceGem{display:none}.modeCard{height:9.2vh}.difficulty span{display:none}.difficulty button{padding:3px 6px}
+ .harbor{top:2vh}.wordmark{font-size:min(10vw,17vh)}.verse{font-size:.15em}.profile small{font-size:10px;margin-top:1px}.profile b{font-size:13px}
+ .voyage button{font-size:12px}.voyage .ico{width:1.85em;height:1.85em}.displayMode{padding:5px 10px;font-size:11px}
+ #home .cta{height:10vh;font-size:4.4vh}
+}
+@media(max-width:800px){.displayMode{left:45%}.displayMode span{display:none}.voyage{gap:2vw}}
+@media(max-width:650px){.voyage{gap:9px}.voyage button{letter-spacing:0}.displayMode{left:47%}.verse{display:none}}
+@media(orientation:portrait) and (max-width:700px){
+ #ui .rot{background:linear-gradient(#01151d33,#011520 95%),url('/assets/gallery/celestial.png') 49% center/cover;align-content:center;gap:12px;text-shadow:0 2px 7px #040d19}
+ .rot:before{content:'苍澜神域';font:400 13vw var(--brush);color:#ffe6ac}
+}
+
+.sceneOptions{position:absolute;left:50%;transform:translateX(-50%);bottom:5vh;display:flex;gap:.65vw}
+#home .sceneOptions .displayMode{
+ position:relative;left:auto;bottom:auto;transform:none;white-space:nowrap;
+ background:linear-gradient(125deg,#102c38e8,#061924af);color:#ffe1a1;
+ border:1px solid #efc98286;font-family:var(--serif);letter-spacing:.1em;
+ padding:.62em .98em;box-shadow:0 4px 14px #0413228a}
+#home .sceneOptions .displayMode:hover{transform:translateY(-2px);background:#16555e}
+#home .sceneOptions .valley{color:#8cfff0;border-color:#81ede998}
+#home.touring>*:not(.scenic){display:none}
+.scenic{position:absolute;inset:0;color:#ffedc8;cursor:grab;touch-action:none;
+ background:linear-gradient(#020f20ad,transparent 17%,transparent 65%,#021524da 98%);isolation:isolate}
+.scenic:active{cursor:grabbing}
+.scenic .leave,.scenic .skies{position:absolute;top:4.5vh;display:flex;align-items:center}
+.scenic .leave{left:3vw;font:500 clamp(15px,1.4vw,29px) var(--serif);text-shadow:0 2px 4px #030d19}
+.scenic .skies{right:3vw;gap:.85em}
+.scenic .skies button{border:1px solid #ffde9363;background:#051722a3;color:#e8e1cd;padding:.5em .84em;
+  font:400 clamp(12px,1vw,24px) var(--serif);letter-spacing:.1em;border-radius:4px}
+.scenic .skies button.on{background:linear-gradient(#ffeec4,#dbb677);color:#352302}
+.scenic h2{position:absolute;left:3vw;bottom:11vh;font:400 min(6.3vw,10vh) var(--brush);line-height:1.1;letter-spacing:.1em;margin:0;text-shadow:0 3px 7px #061315}
+.scenic .stops{position:absolute;display:flex;gap:2vw;bottom:3.5vh;left:3vw}
+.scenic .stops button{color:#d7eceb;letter-spacing:.15em;font:400 clamp(13px,1.23vw,24px) var(--serif);padding:.74em .22em;border-bottom:2px solid transparent}
+.scenic .stops [aria-pressed=true]{color:#ffdc8a;border-color:#ffdb8d}
+.scenic .tourHint{position:absolute;right:3vw;bottom:5.5vh;color:#f5f1df;font-size:clamp(12px,1vw,21px)}
+.scenic .veil{position:absolute;inset:0;pointer-events:none;display:grid;place-items:center;
+ font:400 min(7vw,10vh) var(--brush);letter-spacing:.23em;
+ background:linear-gradient(#01152557,#011525b0),url('/assets/gallery/celestial.png') center/cover;
+ transition:opacity .7s ease-out}
+.scenic .veil.done{opacity:0;visibility:hidden;transition:opacity .7s ease-out, visibility .7s}
+@media(max-width:1150px){
+  .sceneOptions{left:51.7%;bottom:4.1vh}
+  #home .sceneOptions .displayMode{padding:.5em .72em}
+  #home .voyage{gap:2.3vw}
+}
+@media(max-width:920px){
+  .sceneOptions{left:52%}
+  #home .sceneOptions .displayMode{padding:.58em}
+  .sceneOptions .displayMode svg{width:16px;height:16px}
+  #home .voyage{gap:1.9vw}
+  .scenic .tourHint{display:none}
+}
+@media(max-width:815px){
+  #home .sceneOptions .displayMode{height:34px;width:34px;justify-content:center}
+  #home .sceneOptions .displayMode span{display:none}
+  .sceneOptions{gap:8px}
+}
+@media(max-width:612px){.sceneOptions{left:50%}#home .voyage{gap:9px}}
+
+/* Pin the light to the gap between the sunlit shoulder and the dragon. */
+#home:not(.live) .splashArt:after{content:"";position:absolute;inset:0;
+  background:radial-gradient(ellipse 12% 17% at 61% 52%,#ffdf9164,transparent),
+   conic-gradient(from -110deg at 61% 52%,transparent 60%,#ffe5ad26 69%,transparent 71%,#ffedbb22 72%,transparent 76%);
+  animation:glowSun 7s ease-in-out infinite alternate}
+#home .embers .fallingLeaf{
+  background:linear-gradient(35deg,#ef7b59,#ffecc0 69%,#ffcb84);
+  width:clamp(6px,.74vw,14px);height:clamp(4px,.45vw,9px);
+  border-radius:95% 4% 82% 12%;animation-name:silk;
+  box-shadow:0 0 4px #fb905946,0 1px 6px #621b0836}
+@keyframes glowSun{0%{opacity:.28}100%{opacity:.94}}
+@keyframes silk{
+  0%{opacity:0;transform:translate(-10vw,-27vh) rotate(-20deg)}
+  24%{opacity:.85;transform:translate(-3vw,-8vh) rotate(60deg) scaleY(.4)}
+  56%{opacity:.92;transform:translate(8vw,18vh) rotate(161deg)}
+  90%{opacity:.2;transform:translate(11vw,37vh) rotate(210deg) scaleY(.2)}
+  100%{opacity:0;transform:translate(12vw,44vh) rotate(265deg)}
+}
+#home .cta:after,#lobby .cta:after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 40%,#fff4c44a 48%,#ffffddab 52%,transparent 61%);
+  transform:translateX(-92%);animation:glide 6s ease-in-out infinite}
+@keyframes glide{0%,58%{transform:translateX(-92%)}84%,100%{transform:translateX(92%)}}
+@media(prefers-reduced-motion:reduce){.scenic .veil,#home .cta:after,#lobby .cta:after{animation:none;transition:none}}
+
+@media(max-width:940px){
+  .scenic .stops{gap:1.2vw;max-width:94vw;overflow-x:auto}
+  .scenic .stops button{white-space:nowrap;letter-spacing:.05em}
+  .scenic .tourHint{display:none}
+  .scenic .skies{gap:.42em;font-size:12px}
+  .scenic .skies button{padding:.5em}
+}
+@media(max-width:510px){
+  .scenic .skies{top:12vh}
+  .scenic .stops{display:grid;grid-template-columns:repeat(3,1fr);width:94vw}
+  .scenic h2{bottom:max(16vh,108px)}
+}
+
+#modal .set .diffs.skyPicker{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;min-width:0;
+  width:min(100%,32em);border:0;background:transparent}
+#modal .set .skyPicker button{border:1px solid #ffc97943;padding:.41em .35em}
+#modal .set .skyPicker button.on{border-color:#ffdd90}
