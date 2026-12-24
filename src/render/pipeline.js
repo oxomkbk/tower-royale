@@ -27,6 +27,7 @@ export class Pipeline {
     this.aoBlur = mk(/* glsl */`varying vec2 vUv; uniform sampler2D t; uniform vec2 px; void main(){ float s=0.; for(int i=-2;i<2;i++) for(int j=-2;j<2;j++) s+=texture2D(t,vUv+(vec2(float(i),float(j))+.5)*px).r; gl_FragColor=vec4(vec3(s/16.),1.); }`, { t: { value: null }, px: { value: new T.Vector2() } });
     this.comp = mk(/* glsl */`varying vec2 vUv; uniform highp sampler3D lightField; uniform float lampPower, gloss, ratio; uniform vec4 impact;
       uniform vec4 spark[3];
+      uniform vec4 wakeOrigin,wakeColor;
       uniform vec3 firelight[3]; uniform sampler2D tWet; uniform sampler2D tScene, tBloom, tFow, tAO, tAir; uniform float airOn; uniform vec3 sunRay, rayColor; ${DEPTH}
       uniform float bloom, fowOn, aoOn, exposure, sat, vig, time, haze, contrast, half_, flash, dead; uniform vec3 hazeCol, lift, tint, cam, flashCol; uniform vec2 px;
       vec3 aces(vec3 v){ v = mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*v; vec3 a=v*(v+.0245786)-.000090537, b=v*(.983729*v+.4329510)+.238081; v=a/b; return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*v,0.,1.); }
@@ -85,6 +86,23 @@ export class Pipeline {
           }
         }
         if(gloss>.0 && d<1.) c+=texture2D(tWet,vUv).rgb*gloss;
+        // The flash travels in world space, across the actual surfaces
+        // in the depth buffer. No full-screen sprite or extra render pass.
+        if(wakeOrigin.w>0. && d<1.){
+          vec3 offset=w-wakeOrigin.xyz;
+          float len=length(offset);
+          float t=wakeOrigin.w;
+          float radius=wakeColor.w*t*(2.-t);
+          float delta=radius-len;
+          float front=1.-smoothstep(.04,.84,abs(delta));
+          float echo=1.-smoothstep(.0,.21,abs(delta-.73));
+          float aura=smoothstep(-1.2,1.2,delta)*(1.-smoothstep(1.2,4.,delta));
+          float reflectance=1.-smoothstep(.27,1.81,max(c.r,max(c.b,c.g)));
+          float strength=(1.-smoothstep(.18,1.,t))*smoothstep(.0,.06,t);
+          float rim=.54+.46*smoothstep(.02,.89,abs(offset.y)/max(.05,len));
+          vec3 glint=wakeColor.rgb*(.73*front+.27*echo+.17*aura);
+          c+=glint*strength*reflectance*rim*(.128+sqrt(max(vec3(0.),c)));
+        }
         if(lampPower>0. && d<1.){
           vec3 uvw = (w.xzy+vec3(80.,80.,2.))/vec3(160.,160.,14.);
           float gate=(1.-smoothstep(73.,80.,max(abs(w.x),abs(w.z))))*(1.-smoothstep(9.,12.,w.y));
@@ -107,6 +125,8 @@ export class Pipeline {
       { impact:{value:new T.Vector4(0,0,0,0)}, ratio:{value:1}, spark:{value:Array.from({length:3},()=>new T.Vector4(0,0,0,0))},
         firelight:{value:Array.from({length:3},()=>new T.Color())},tWet:{value:null}, gloss:{value:0}, lightField:{value:null}, lampPower:{value:0}, airOn:{value:0}, tAir:{value:null}, rayColor:{value:new T.Color()}, sunRay:{value:new T.Vector3()}, tScene: { value: null }, tBloom: { value: null }, tFow: { value: null }, tAO: { value: null }, tDepth: { value: null }, invVP: { value: new T.Matrix4() }, nf: { value: new T.Vector2() }, bloom: { value: 0.55 }, fowOn: { value: 0 }, aoOn: { value: 0 }, exposure: { value: 1 }, sat: { value: 1.12 }, vig: { value: 0.32 }, time: { value: 0 }, haze: { value: 0.5 }, contrast: { value: 1.1 }, half_: { value: 72 }, flash: { value: 0 }, dead: { value: 0 }, hazeCol: { value: new T.Color(0.6, 0.75, 0.9) }, lift: { value: new T.Vector3(0, 0, 0) }, tint: { value: new T.Vector3(1, 1, 1) }, cam: { value: new T.Vector3() }, flashCol: { value: new T.Color(4, 4, 4) }, px: { value: new T.Vector2() } });
     this.u = this.comp.uniforms;
+    this.u.wakeOrigin={value:new T.Vector4(0,0,0,0)};
+    this.u.wakeColor={value:new T.Vector4(0,0,0,0)};
   }
   setSize(w, h) { w = Math.max(2, w | 0); h = Math.max(2, h | 0); if (w === this.w && h === this.h && this.main?.samples === this.samples) return; this.dispose(); this.w = w; this.h = h;
     const depth = new T.DepthTexture(w, h, T.UnsignedIntType); depth.format = T.DepthFormat; this.main = new T.WebGLRenderTarget(w, h, { format: T.RGBFormat, type: T.UnsignedInt101111Type, samples: this.samples, depthTexture: depth, generateMipmaps: false }); let a = w, b = h; this.mips = [];

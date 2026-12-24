@@ -4,6 +4,7 @@
  * identical strategic geometry:  Q0 blue-top, Q1 blue-bottom, Q2 red-top, Q3 red-bottom.
  */
 export const HALF = 72;
+export const WATER_Y = -0.3;
 export const SIZE = HALF * 2;
 export const BLUE = 0, RED = 1, NEUTRAL = 2;
 

@@ -5,6 +5,7 @@ const V = (x,y,z) => new T.Vector3(x,y,z);
 const gold = '#ffca69', amber = '#c98644', cream = '#ffefbf', ice = '#6afeff', dark = '#132345';
 const up = V(0,1,0),forward = V(0,0,1), pivot = V(), axis = V(), target = V(), hand = V(), offhand = V();
 const grip = new T.Quaternion(.5,.5,.5,.5); // model's +X is the fingers, +Y the blade
+const sight = new T.Quaternion(), cant = new T.Euler(0,0,0,'YXZ');
 const clamp = T.MathUtils.clamp;
 
 // Gold leaf, iridescent edges and luminous inlays share a small forward shader.
@@ -14,37 +15,45 @@ function lacquer() {
     vertexShader: `
       attribute vec3 tint;
       attribute float polish;
-      varying vec3 albedo, N, eye;
+      varying vec3 albedo, N, eye, local;
       varying float enamel;
       void main(){
         vec4 p=modelViewMatrix*vec4(position,1.);
-        albedo=tint; N=normalMatrix*normal; eye=-p.xyz; enamel=polish;
+        albedo=tint; N=normalMatrix*normal; eye=-p.xyz; enamel=polish;local=position;
         gl_Position=projectionMatrix*p;
       }`,
     fragmentShader: `
-      varying vec3 albedo, N, eye;
+      varying vec3 albedo, N, eye, local;
       varying float enamel;
       void main(){
         vec3 n=normalize(N)*(gl_FrontFacing?1.:-1.), v=normalize(eye);
         vec3 l=normalize(vec3(.51,.72,.64)), h=normalize(v+l);
         float fres=pow(1.-clamp(dot(n,v),0.,1.),3.);
-        float gloss=pow(max(dot(n,h),0.),47.);
+        float gloss=pow(max(dot(n,h),0.),mix(14.,71.,min(1.,enamel)));
         float p=reflect(-v,n).y;
         float streak=exp(-pow(abs((p-.36)*6.),2.));
         float k=min(enamel,1.);
-        vec3 c=albedo*(.44+.62*max(0.,dot(n,l))+.65*streak*k+1.6*max(0.,enamel-1.));
-        c+=k*(vec3(.81,.87,1.)*(.16*fres+gloss*1.5)+streak*.09);
+        float grain=local.x*643.+local.z*219.+local.y*22.;
+        float brushed=(1.-smoothstep(.55,2.9,fwidth(grain)))*cos(grain)*.077;
+        vec3 sky=mix(vec3(.31,.18,.128),vec3(.47,.76,1.),smoothstep(-.23,.58,p));
+        float rim=1.-smoothstep(.015,.19,abs(p+.47));
+        vec3 c=albedo*(.39+.65*max(0.,dot(n,l))+.73*streak*k+1.58*max(0.,enamel-1.));
+        c+=k*(sky*(.18+.29*fres+brushed)+vec3(.91,.89,1.)*gloss*1.5+streak*.12+
+          vec3(1.,.62,.28)*rim*.18);
         gl_FragColor=vec4(c,1.);
       }`
   });
 }
 
 class Forge {
-  constructor(){this.p=[];this.n=[];this.c=[];this.e=[]}
+  constructor(){this.p=[];this.n=[];this.c=[];this.e=[];this.ix=[]}
   piece(g,tint,k=1) {
     const {position:p,normal:n}=g.attributes, idx=g.index, color=new T.Color(tint);
-    for(let i=0;i<(idx?.count ?? p.count);i++) {
-      const j=idx ? idx.getX(i):i;
+    // Preserve shared vertices on every tube and bevel. A weapon still
+    // draws once irrespective of the number of fittings.
+    const base=this.p.length/3;
+    for(let i=0;i<(idx?.count??p.count);i++)this.ix.push(base+(idx?idx.getX(i):i));
+    for(let j=0;j<p.count;j++){
       this.p.push(p.getX(j),p.getY(j),p.getZ(j));
       this.n.push(n.getX(j),n.getY(j),n.getZ(j));
       this.c.push(color.r,color.g,color.b);this.e.push(k);
@@ -59,6 +68,7 @@ class Forge {
   }
   build() {
     const g=new T.BufferGeometry();
+    g.setIndex(this.ix);
     for(const [name,list] of [['position',this.p],['normal',this.n],['tint',this.c],['polish',this.e]])
       g.setAttribute(name,new T.Float32BufferAttribute(list,name==='polish'?1:3));
     return g;
@@ -183,6 +193,60 @@ function glaive(){
   return f.build();
 }
 
+// Two striking faces sandwich the hollow eight-sided hammer body.
+function maul(){
+  const f=new Forge(),iron='#26364e',ember='#ff7035';
+  haft(f,-.351,.96,.027,'#462536');
+  for(let i=0;i<9;i++){
+    const p=-.295+.109*i;
+    f.piece(new T.CylinderGeometry(.032,.032,.023,10).translate(0,p,0),i%2?amber:gold);
+  }
+  f.gem(0,-.38,0,.047,gold,1,1.55);
+  f.gem(0,.651,0,.082,gold,1,1.54);
+  const cap=(x,r1,r2,len,color,k=1)=>f.piece(
+    new T.CylinderGeometry(r2,r1,len,8).rotateZ(-Math.PI*.5).translate(x,.876,0),color,k);
+  cap(0,.14,.14,.372,iron,.84);
+  for(const side of [-1,1]){
+    for(const [x,r,l,c,b] of [[.126,.156,.032,gold,1],[.16,.136,.029,ember,1.75],
+      [.212,.169,.068,iron,.91],[.251,.153,.019,gold,1.1],[.262,.121,.014,amber,1]]){
+      cap(side*x,r,r,l,c,b);
+    }
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4;
+      f.gem(side*.275,.876+.086*Math.sin(a),.086*Math.cos(a),.016,ember,1.72);
+      f.gem(side*.091,.876+.146*Math.sin(a),.146*Math.cos(a),.023,gold,1.17);
+    }
+    f.gem(0,.876,.126*side,.103,gold,1,1.24);
+    f.gem(0,.876,.162*side,.082,ember,1.81,1.26);
+    f.gem(0,.876,.212*side,.044,cream,1.54,1.39);
+  }
+  f.gem(0,1.042,0,.074,amber,1,1.52);
+  f.gem(0,1.09,0,.041,ember,1.6,1.51);
+  return f.build();
+}
+
+// A wrist crossbow with recurved limbs, twin rails and a folding bayonet.
+function arbalest(){
+  const f=new Forge(),violet='#6e52de',steel='#c3d3ff';
+  haft(f,-.173,.18,.024,dark);
+  f.piece(new T.BoxGeometry(.095,.57,.066).translate(0,.282,0),dark,.74);
+  edge(f,[[.46,0,.041,.025],[.566,.012,.081,.03],[.705,.052,.064,.022],
+    [.844,.046,.023,.01],[.98,0,.001,.001]],1,ice);
+  for(const side of [-1,1]){
+    const points=[[.041,.42,0],[.129,.44,.03],[.221,.403,.033],[.339,.267,.016],[.386,.284,0]];
+    f.curve(points.map(([x,y,z])=>[side*x,y,z]),.026,steel);
+    f.curve(points.map(([x,y,z])=>[side*x,y-.028,z]),.017,violet,1.47);
+    f.curve([[side*.386,.284,0],[side*.185,.196,0],[0,.114,0]],.0046,ice,1.86);
+    f.piece(new T.BoxGeometry(.016,.541,.023).translate(side*.035,.261,.036),gold);
+    f.gem(.122*side,.435,.032,.052,gold,1,1.48);
+    f.gem(.122*side,.435,.061,.036,ice,1.84,1.64);
+    f.gem(.386*side,.284,0,.029,ice,1.81,1.67);
+  }
+  f.gem(0,.195,.058,.048,violet,1.39,1.48);
+  f.gem(0,.195,.083,.033,ice,2,1.48);
+  return f.build();
+}
+
 // All bands, fins and the suspended cap are baked into one draw per pillar.
 function obelisk() {
   const f=new Forge(),fire='#ff8d22',lapis='#243c52';
@@ -289,7 +353,7 @@ function handsFree(model) {
   const shared=model.a.geo.gear, g=new T.BufferGeometry(), src=shared.index.array;
   const {skinIndex:bone,skinWeight:weight}=shared.attributes;
   const {hand_l:l,hand_r:r}=model.a.av.idx;
-  const prop=i=>(bone.getX(i)===r||bone.getX(i)===l)&&weight.getX(i)===1;
+  const prop=i=>(bone.getX(i)===r||model.L.weapon!=='hammer'&&bone.getX(i)===l)&&weight.getX(i)===1;
   const out=new src.constructor(src.length);
   let n=0;
   for (let j=0;j<src.length;j+=3) {
@@ -318,7 +382,8 @@ export class Armoury {
     this.metal=lacquer();
     this.filament=new T.MeshBasicMaterial({color:new T.Color(1.4,2,1.83)});
     this.geos={blade:blade(),bow:bow(),arrow:fletchedArrow(),wing:wing(),rope:new T.CylinderGeometry(1,1,1,6),
-      dagger:falchion(true),left:falchion(true,-1),sabre:falchion(false),polearm:glaive()};
+      dagger:falchion(true),left:falchion(true,-1),sabre:falchion(false),polearm:glaive(),
+      maul:maul(),crossbow:arbalest()};
     this.shade=new T.ShaderMaterial({
       transparent:true,depthWrite:false,
       vertexShader:`varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
@@ -335,10 +400,11 @@ export class Armoury {
       const r=new T.Mesh(g,mat);r.visible=false;root.add(r);return r;
     };
     const type=m.L.weapon;
-    const blade=type==='spear'?'polearm':type==='daggers'?'dagger':type==='bow'?'sabre':'blade';
+    const blade=type==='spear'?'polearm':type==='daggers'?'dagger':type==='bow'?'sabre':
+      type==='hammer'?'maul':type==='crossbow'?'crossbow':'blade';
     const kit={
       model:m,gear:m.meshes.find(o=>o.name==='gear'),
-      native:['spear','daggers','hammer','scythe'].includes(type),
+      native:['spear','daggers','hammer','scythe','jian','bow','crossbow'].includes(type),
       blade:mesh(this.geos[blade]), bow:mesh(this.geos.bow),
       second:type==='daggers'?mesh(this.geos.left):null,
       wings:[mesh(this.geos.wing),mesh(this.geos.wing)],
@@ -364,7 +430,7 @@ export class Armoury {
     const wielding=armed&&!aiming&&(!glide||swinging);
     const g=m.a.geo.gear;
     // Keep the inexpensive skinned props on distant rivals.
-    const native=kit.native&&(m.L.weapon==='hammer'||m.L.weapon==='scythe'||!actor.closeWeapon);
+    const native=kit.native&&(m.L.weapon==='scythe'||!actor.closeWeapon);
     if(!native||!wielding){
       let shell=this.shells.get(g);
       if(!shell){shell=handsFree(m);this.shells.set(g,shell)}
@@ -383,15 +449,31 @@ export class Armoury {
         m.b.hand_l.getWorldQuaternion(second.quaternion).multiply(grip);
       }
     }
-    bow.visible=string[0].visible=string[1].visible=aiming;
-    arrow.visible=aiming&&reload<.205;
-    if(aiming){
+    const arbalest=aiming&&m.L.weapon==='crossbow';
+    bow.visible=string[0].visible=string[1].visible=aiming&&!arbalest;
+    arrow.visible=aiming&&!arbalest&&reload<.173;
+    if(arbalest){
+      // Move the rail from the right wrist to the support palm along
+      // the actual draw, including a short kick and a slower return.
+      blade.visible=true;
+      const lift=T.MathUtils.smoothstep(draw,.24,.87);
+      const kick=actor.motion.force.rear.p;
+      sight.setFromEuler(cant.set(Math.PI*.5-actor.pitch-.067*kick,dir,.04-.046*kick));
+      axis.copy(up).applyQuaternion(sight);
+      pivot.copy(offhand).addScaledVector(axis,-.153-.06*kick-.02*reload/.32);
+      blade.position.copy(hand).lerp(pivot,lift);
+      if(lift<1)m.b.hand_r.getWorldQuaternion(blade.quaternion).multiply(grip).slerp(sight,lift);
+      else blade.quaternion.copy(sight);
+    }else if(aiming){
       bow.position.copy(offhand);
-      bow.rotation.set(-actor.pitch,dir,-.09,'YXZ');
+      const kick=actor.motion.force.rear.p;
+      bow.rotation.set(-actor.pitch+.139*kick,dir-.038*kick,-.09+.115*kick,'YXZ');
       // The string follows the nocking hand, then springs back on release.
       axis.set(0,0,1).applyQuaternion(bow.quaternion);
-      pivot.copy(offhand).addScaledVector(axis,-.16);
-      hand.lerp(pivot,clamp((reload-.205)*11,0,1));
+      const age=.32-reload;
+      const twang=.056*Math.sin(age*116)*Math.exp(-age*27);
+      pivot.copy(offhand).addScaledVector(axis,-.16+twang);
+      hand.lerp(pivot,T.MathUtils.smoothstep(reload,.173,.222));
       for(let i=0;i<2;i++){
         target.set(0,i?.846:-.846,-.157).applyQuaternion(bow.quaternion).add(offhand);
         cord(string[i],target,hand,.004);
@@ -405,10 +487,21 @@ export class Armoury {
     }
     shield.visible=armed&&block>.04;
     if(shield.visible){
-      const catchForce=actor.motion.impact;
-      const f=.55-.18*catchForce;
-      shield.position.set(x+f*Math.sin(dir),y+1.08-.058*catchForce,z+f*Math.cos(dir));
-      shield.rotation.y=dir;
+      const motion=actor.motion,catchForce=motion.impact;
+      // The maul's buckler is carried on the left; a shaft or paired
+      // knives intercept with both wrists. Lean the deflection with the
+      // planted forefoot and follow the arms as they absorb the blow.
+      const maul=m.L.weapon==='hammer',foot=motion.guard.foot;
+      const sn=Math.sin(dir),cs=Math.cos(dir);
+      const share=maul?1:(m.L.weapon==='spear'||second) ? .5 : .23;
+      pivot.copy(hand).lerp(offhand,share);
+      const side=clamp((pivot.x-x)*cs-(pivot.z-z)*sn,-.206,.206)*block;
+      const front=clamp((pivot.x-x)*sn+(pivot.z-z)*cs,.13,.62);
+      const f=.49+front*.32-.18*catchForce;
+      shield.position.set(x+f*sn+side*cs,y+1.08+.28*clamp(pivot.y-y-1,-.19,.28)-.058*catchForce,
+        z+f*cs-side*sn);
+      shield.rotation.set(-.084+.16*catchForce,dir+foot*(.096-.36*motion.parry*catchForce),
+        foot*(.102+.195*catchForce),'YXZ');
       shield.scale.set(.825,1.06,.38-.17*catchForce).multiplyScalar(.7+.3*block+.14*catchForce);
       shield.material.uniforms.a.value=(u.guardTime<=.29&&!u.parryCD?.62:.34)*block;
     }

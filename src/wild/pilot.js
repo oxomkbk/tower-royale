@@ -1,9 +1,11 @@
 import {Vector3,Quaternion} from 'three';
 import {Follow} from './follow.js';
-import {AutoPilot} from './auto.js';
+import {AutoPilot,bufferTaps} from './auto.js';
+import {routeHands} from './intent.js';
 import {clearView} from './sightline.js';
 import {dist,clamp} from './arena.js';
 import {shared} from '../render/terrain.js';
+import {setDuelView} from '../render/duel-view.js';
 import {settings} from '../game/settings.js';
 
 const keys={
@@ -47,6 +49,12 @@ export class Pilot {
     const r=this.root,g=this.g;
     on(window,'keydown',e=>{
       if(g.phase!=='play'){
+        if(g.phase==='showcase'&&e.code==='Escape'&&!e.repeat){
+          e.preventDefault();g.leaveFinale();return;
+        }
+        if(g.phase==='finish'&&['Space','Enter','Escape'].includes(e.code)&&!e.repeat){
+          e.preventDefault();g.reveal();return;
+        }
         if(e.code==='KeyP'&&!e.repeat&&!e.altKey&&!e.metaKey&&g.phase==='pause'){e.preventDefault();g.resume();return}
         if(e.code==='Escape'&&!e.repeat){
           if(g.phase==='pause')g.resume(false);
@@ -151,12 +159,21 @@ export class Pilot {
     // Do not call clear/reset here. Keep the physical held keys, pointer
     // lock, aim spring, camera boom, current target and any committed move.
     if(this.auto){this.auto.release();this.auto=null}
-    else this.auto=new AutoPilot(this.g.sim,this.target);
+    else {
+      const sim=this.g.sim;
+      bufferTaps(sim,this.queue,this.pending);
+      const f=+this.keys.has('up')-this.keys.has('down')+this.jz;
+      const r=+this.keys.has('right')-this.keys.has('left')+this.jx;
+      const len=Math.max(1,Math.hypot(f,r)),c=Math.cos(this.yaw),s=Math.sin(this.yaw);
+      this.auto=new AutoPilot(sim,this.target,{pending:this.pending,yaw:this.yaw,pitch:this.pitch,
+        aim:this.bow||this.keys.has('aim'),dx:(s*f-c*r)/len,dz:(c*f+s*r)/len});
+    }
     this.heading=null;
-    this.pending={};this.queue.clear();
+    this.pending={};
+    this.queue.clear();
   }
   automatic(){
-    const sim=this.g.sim,m=sim.me,a=this.auto.next(),guide=this.queue.has('guide');
+    const sim=this.g.sim,m=sim.me,a=this.auto.next(this.yaw),guide=this.queue.has('guide');
     if(a.spar)sim.spar(this.yaw);
     this.queue.clear();
     const t=a.target;
@@ -189,27 +206,24 @@ export class Pilot {
       else this.g.hud.say('当前正在交战');
     }
     if(this.auto)return this.automatic();
-    // Keep short taps made during the end of an animation for the next valid frame.
-    for(const k of ['dash','jump','ult','hook','use','heal','arts','attack']){
-      if(edge(k))this.pending[k]=sim.time+.27;
-    }
-    const take=k=>{
-      if(this.pending[k]>=sim.time&&!u.hook&&!u.dash&&!u.stun&&!u.diving&&
-        (k==='dash'?u.dashCD<=1/60&&u.stamina>=22:u.windup<=0&&u.casting<=1/60)&&(k!=='attack'||u.attackCD<=1/60)){
-        delete this.pending[k];return true;
-      }
-      return false;
-    };
     let f=+held('up')-held('down')+this.jz,r=+held('right')-held('left')+this.jx;
     const len=Math.max(1,Math.hypot(f,r)),c=Math.cos(this.yaw),s=Math.sin(this.yaw);
-    const dash=take('dash'),buffered=!dash&&take('attack');
     if(this.target?.dead||this.target?.beast&&sim.alive>1)this.target=null;
     const a={dx:(s*f-c*r)/len,dz:(c*f+s*r)/len,yaw:this.yaw,pitch:this.pitch,
-      aim:this.bow||held('aim'),attack:!dash&&(buffered||held('attack')),sprint:this.run||held('sprint'),
+      aim:this.bow||held('aim'),sprint:this.run||held('sprint'),
       locked:!!this.target,guide:edge('guide'),
-      guard:held('guard'),dash,jump:take('jump'),glide:held('jump'),
-      hook:take('hook'),target:this.target,use:take('use'),ult:take('ult'),heal:take('heal'),arts:take('arts')};
+      glide:held('jump'),target:this.target};
+    routeHands(sim,this,a);
     if((a.arts||a.ult)&&!a.target)a.target=this.rival(.58,22);
+    // Keep lateral input tangent to a close locked foe so a sidestep
+    // does not run straight through them as the camera catches up.
+    if(a.locked&&r&&!a.dash&&!a.hook&&!a.sprint&&!u.air){
+      const d=dist(u,a.target),angle=arc(Math.atan2(a.target.x-u.x,a.target.z-u.z)-this.yaw);
+      const blend=clamp((7.5-d)/3,0,1)*clamp((1.26-Math.abs(angle))/.56,0,1);
+      const offset=angle*blend;
+      a.dx=(s*f-c*r)/len*Math.cos(offset)+(c*f+s*r)/len*Math.sin(offset);
+      a.dz=(c*f+s*r)/len*Math.cos(offset)-(s*f-c*r)/len*Math.sin(offset);
+    }
     this.queue.clear();
     if(a.aim&&this.target){
       const t=this.target;
@@ -233,7 +247,7 @@ export class Pilot {
         a.pitch=Math.atan2(q.y-u.y-1.24,dist(q,u));
       }
     }else if(!a.hook&&(a.attack||a.guard||a.locked)){
-      const v=this.target||this.rival(.87,5.1);
+      const v=a.target||this.rival(.87,5.1);
       if(v)a.yaw=Math.atan2(v.x-u.x,v.z-u.z);
     }
     return a;
@@ -251,24 +265,20 @@ export class Pilot {
       if(t.dead||d>31||!sim.clear(m,t))this.target=null;
     }
     const feel=this.follow.options.follow;
-    // Stay wide while a target is behind the archer, then settle onto
-    // the reticle as the orbit catches up. Unlocked aim is unchanged.
-    const angle=this.target?Math.abs(arc(Math.atan2(this.target.x-m.x,this.target.z-m.z)-this.yaw)):0;
-    const zoomK=smooth((this.target?12:17)+feel*3,dt);
-    const zoom=m.aim?clamp((1.28-angle)/.8,0,1):0;
-    this.follow.zoomGoal+=(zoom-this.follow.zoomGoal)*zoomK;
-    this.zoom+=(this.follow.zoomGoal-this.zoom)*zoomK;
+    this.follow.lens(this,m,dt);
     this.follow.step(this,dt,m,w);
     this.follow.framePair(this,m,dt);
     this.follow.track(m,dt,this.zoom);
     this.kick*=Math.exp(-dt*14);this.sway*=Math.exp(-dt*16);
     this.flow+=((w.active||m.glide?1:m.sprinting?.48:0)-this.flow)*smooth(5.3,dt);
     const z=this.zoom,s=Math.sin(this.yaw),c=Math.cos(this.yaw),p=Math.cos(this.pitch);
-    const {close,side,drift,pull}=this.follow;
-    const shoulder=.45+z*.33+side*.77-close*.45+drift*(1-z);
-    const widen=(sim.boss&&!sim.boss.dead&&dist(sim.boss,m)<13)?1:this.target?.beast?.44:m.combat?.23:0;
+    const {close,pull}=this.follow;
+    const shoulder=this.follow.shoulderOffset(z,dt);
+    const crowd=this.follow.framing(sim.units,m,dt);
+    const widen=(sim.boss&&!sim.boss.dead&&dist(sim.boss,m)<13)?1:this.target?.beast?.44:
+      (m.combat?.23:0)+crowd*.55;
     this.space=(this.space||0)+(widen-(this.space||0))*smooth(4,dt);
-    const height=m.y+1.42+.18*z+(this.space*.69+pull*.38)*(1-z)+close*.33;
+    const height=m.y-this.follow.flightLift(m)+1.42+.18*z+(this.space*.69+pull*.38)*(1-z)+close*.33;
     this.elevation=this.follow.raise(height,m,dt);
     const shift=shoulder+.036*this.sway*(1-z);
     const pivot=this.eye.set(this.follow.x-c*shift,this.elevation,this.follow.z+s*shift);
@@ -288,9 +298,10 @@ export class Pilot {
     cam.near=.08;cam.updateProjectionMatrix();cam.updateMatrixWorld();
     // Tower materials keep a 30% floor at ordinary coverage. Raise the
     // cutaway weight just inside the sight line when a tower crosses it.
-    const coverage=1+this.clearance.cover*.46;
+    const coverage=1+Math.max(this.clearance.cover*.46,clamp(this.clearance.lift*.28,0,.18));
     shared.occ.value[0].set(m.x,m.y-.8,m.z,coverage);
     const other=shared.occ.value[1],enemy=this.target;
+    setDuelView(m,enemy||m.cutTarget);
     if(enemy)other.set(enemy.x,enemy.y-.73,enemy.z,coverage);
     else other.w=0;
   }

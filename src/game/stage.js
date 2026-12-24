@@ -46,7 +46,15 @@ export class Stage {
   fog(grid, dt) { const a = this.fowF, o = this.fow, k = 1 - Math.exp(-dt * 6); if (grid) for (let i = 0; i < a.length; i++) { a[i] += ((grid[i] ? 255 : 0) - a[i]) * k; o[i * 4] = a[i]; } this.pipe.u.fowOn.value = grid ? 1 : 0; if (grid) this.fowT.needsUpdate = true; }
   frame(dt, focus, battleStep) {
     this.fi = (this.fi || 0) + 1; const sm = this.r.shadowMap; sm.autoUpdate = false; if (this.shadowEvery === 1 || this.fi % 2 === 0 || this.world.focus.distanceToSquared(focus) > 1) sm.needsUpdate = true; /* shadow depth refreshes every other frame */
-    const t0 = performance.now(); this.time += dt; this.cam.updateMatrixWorld(); this.world.update(dt, focus, this.time, this.cam, battleStep); this.pipe.u.time.value = this.time; shared.hero.value?.copy?.(focus); if (this.capture) { this.capture = false; this.world.water.capture(this.r, this.scene); } else if (settings.gfx.water === 2 && this.time - (this.capT || 0) > 20) { this.capT = this.time; this.world.water.capture(this.r, this.scene); }
+    const t0 = performance.now(); this.time += dt; this.cam.updateMatrixWorld(); this.world.update(dt, focus, this.time, this.cam, battleStep); this.pipe.u.time.value = this.time; shared.hero.value?.copy?.(focus);
+    if(this.capture){
+      this.capture=false;this.capT=this.time;
+      this.world.water.capture(this.r,this.scene);
+    }else if(settings.gfx.water===2&&this.time-(this.capT||0)>20&&
+      (!sm.needsUpdate||this.shadowEvery===1||this.fi%4===1)){
+      // Fit one face between shadow passes instead of six scenes at once.
+      if(this.world.water.refreshFace(this.r,this.scene))this.capT=this.time;
+    }
     this.r.info.reset();
     this.world.visibility.before(this.cam,this.world.sunDir,this.world.sun.castShadow);
     try{ this.pipe.render(this.scene,this.cam); }

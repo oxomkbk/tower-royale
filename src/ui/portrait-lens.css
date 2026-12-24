@@ -1,0 +1,20 @@
+.wPick .portraitLens,#lobby .portraitLens{
+  display:flex;align-items:center;justify-content:center;gap:.47em;
+  position:absolute;color:#fff1cc;white-space:nowrap;
+  font:500 clamp(11px,min(1.18vw,2.03vh),35px)/1.33 var(--serif);
+  letter-spacing:.07em;text-shadow:0 1px 3px #021624;
+  background:linear-gradient(105deg,#061c2fbc,#0e4259ab 52%,#061c2fb5);
+  border:1px solid #ffdd987a;box-shadow:inset 0 0 .75em #fcda8c12,0 .15em .6em #0003;
+  padding:.59em .9em;transition:background .2s,border-color .2s
+}
+#lobby .portraitLens{top:3.8%;right:2%}
+.wPick .portraitLens{left:19%;top:max(4.25vh,env(safe-area-inset-top))}
+.wPick .portraitLens svg,#lobby .portraitLens svg{color:#ffdd98;width:1.38em;height:1.38em}
+:is(#lobby,.wPick) .portraitLens:is(:hover,:focus-visible,[aria-pressed=true]){
+  background:linear-gradient(110deg,#005365,#156357dc);border-color:#ffdf92
+}
+@media(max-height:560px),(max-aspect-ratio:3/2),(max-width:820px){
+  .wPick .portraitLens{left:24%}
+  .wPick .portraitLens span,#lobby .portraitLens span{display:none}
+  .wPick .portraitLens,#lobby .portraitLens{padding:.54em}
+}

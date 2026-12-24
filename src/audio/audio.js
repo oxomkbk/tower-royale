@@ -1,66 +1,142 @@
-/** Fully synthesised original score, ambience, effects and announcer. No sampled material. */
-import { settings, onSettings } from '../game/settings.js';
-const mtof = (n) => 440 * 2 ** ((n - 69) / 12), PENTA = [0, 2, 4, 7, 9], MINOR = [0, 3, 5, 7, 10], rnd = (a, b) => a + Math.random() * (b - a);
-export class Audio {
-  constructor() { this.buf = {}; this.last = {}; this.mode = null; this.heat = 0; onSettings((c) => c === 'vol' && this.volumes()); document.addEventListener('visibilitychange', () => { if (this.x) document.hidden ? this.x.suspend() : this.x.resume(); }); document.addEventListener('ui-click', () => { this.unlock(); this.ui('click'); }); addEventListener('pointerdown', () => this.unlock(), { once: true }); addEventListener('keydown', () => this.unlock(), { once: true }); }
-  /** browsers only allow sound after a gesture */
-  unlock() {
-    if (this.x) { if (this.x.state === 'suspended' && !document.hidden) this.x.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const x = (this.x = new C({ latencyHint: 'interactive' })); const g = (d) => { const n = x.createGain(); n.connect(d); return n; }; this.comp = x.createDynamicsCompressor(); this.comp.threshold.value = -14; this.comp.ratio.value = 5; this.comp.connect(x.destination); this.master = g(this.comp); this.bus = { music: g(this.master), sfx: g(this.master), env: g(this.master), voice: g(this.master) }; const rv = x.createConvolver(), L = x.sampleRate * 2.6, ir = x.createBuffer(2, L, x.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / L) ** 3.2; } rv.buffer = ir; this.rev = g(rv); rv.connect(this.master); this.mrev = g(rv); this.bus.music.connect(this.mrev); this.mrev.gain.value = 0.32; this.rev.gain.value = 1; this.sr = g(rv); this.bus.sfx.connect(this.sr); this.sr.gain.value = 0.1;
-    const n = (this.noise = x.createBuffer(1, x.sampleRate * 2, x.sampleRate)).getChannelData(0); for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1; this.volumes(); this.next = x.currentTime + 0.1; this.bar = 0; this.timer = setInterval(() => this.sched(), 60); this.ambience(); if (this.want) this.music(this.want);
+/** One context for the menu, the canyon and the highlands. */
+import {settings,onSettings} from '../game/settings.js';
+import {riverDist} from '../sim/map.js';
+import {fade,StageMix} from './stage.js';
+import {Score} from './score.js';
+import {Performers} from './actors.js';
+import {audition} from './combat.js';
+import {matchEvent} from './canyon.js';
+
+export class Audio{
+  constructor(){
+    this.heat=0;this.mode=null;this.last=new Map();
+    onSettings(k=>{if(k==='vol')this.volumes()});
+    document.addEventListener('visibilitychange',()=>{
+      if(!this.x)return;
+      if(document.hidden){this.cancelVoice();this.x.suspend()}
+      else this.x.resume().catch(()=>{});
+    });
+    document.addEventListener('ui-click',()=>{this.unlock();this.ui('click')});
+    const start=()=>this.unlock();
+    for(const k of ['pointerdown','keydown','touchend'])addEventListener(k,start,{once:true,capture:true});
   }
-  volumes() { if (!this.x) return; const v = settings.vol, t = this.x.currentTime; this.master.gain.setTargetAtTime(settings.mute ? 0 : v.master, t, 0.03); for (const k of ['music', 'sfx', 'env', 'voice']) this.bus[k].gain.setTargetAtTime(v[k] * (k === 'music' ? 0.95 : k === 'env' ? 1.5 : 0.85), t, 0.03); }
-  /* ---- instruments ---- */
-  env(g, t, a, p, d, s = 0.0001) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p, t + a); g.gain.exponentialRampToValueAtTime(Math.max(0.0001, s), t + a + d); }
-  pluck(n, t, v = 0.3, bus = 'music', dec = 0.996, br = 0.5) { // Karplus-Strong string (guzheng / pipa timbre), cached per note
-    const k = n + '|' + dec + br; let b = this.buf[k]; if (!b) { const sr = this.x.sampleRate, N = Math.round(sr / mtof(n)), L = Math.round(sr * (dec > 0.997 ? 3 : 2)); b = this.buf[k] = this.x.createBuffer(1, L, sr); const d = b.getChannelData(0); let p = 0; for (let i = 0; i < N; i++) { const w = Math.random() * 2 - 1; p = p * (1 - br) + w * br; d[i] = p; } for (let i = N; i < L; i++) d[i] = dec * 0.5 * (d[i - N] + d[i - N - 1 < 0 ? 0 : i - N - 1]); let m = 0; for (let i = 0; i < N * 4; i++) m = Math.max(m, Math.abs(d[i])); for (let i = 0; i < L; i++) d[i] = (d[i] / m) * Math.min(1, (L - i) / 2000); } const s = this.x.createBufferSource(), g = this.x.createGain(); s.buffer = b; s.detune.value = rnd(-4, 4); g.gain.value = v; s.connect(g).connect(this.bus[bus]); s.start(t); }
-  flute(n, t, d, v = 0.1) { const x = this.x, o = x.createOscillator(), o2 = x.createOscillator(), g = x.createGain(), l = x.createOscillator(), lg = x.createGain(), f = x.createBiquadFilter(); o.type = 'triangle'; o2.type = 'sine'; o.frequency.setValueAtTime(mtof(n - 1), t); o.frequency.exponentialRampToValueAtTime(mtof(n), t + 0.07); o2.frequency.value = mtof(n + 12); l.frequency.value = 5.2; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(mtof(n) * 0.011, t + d * 0.6); l.connect(lg).connect(o.frequency); f.type = 'lowpass'; f.frequency.value = 2600; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.09); g.gain.setValueAtTime(v * 0.85, t + d * 0.7); g.gain.linearRampToValueAtTime(0, t + d); const g2 = x.createGain(); g2.gain.value = 0.18; o2.connect(g2).connect(g); o.connect(f).connect(g).connect(this.bus.music); for (const q of [o, o2, l]) { q.start(t); q.stop(t + d + 0.05); } }
-  pad(ns, t, d, v = 0.04, type = 'sawtooth', cut = 900) { const x = this.x, f = x.createBiquadFilter(), g = x.createGain(); f.type = 'lowpass'; f.frequency.setValueAtTime(cut * 0.5, t); f.frequency.linearRampToValueAtTime(cut, t + d * 0.5); f.frequency.linearRampToValueAtTime(cut * 0.5, t + d); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + d * 0.25); g.gain.linearRampToValueAtTime(0, t + d * 1.15); for (const n of ns) for (const dt of [-7, 6]) { const o = x.createOscillator(); o.type = type; o.frequency.value = mtof(n); o.detune.value = dt; o.connect(f); o.start(t); o.stop(t + d * 1.2); } f.connect(g).connect(this.bus.music); }
-  drum(t, f0 = 90, v = 0.5, d = 0.4, bus = 'music') { const x = this.x, o = x.createOscillator(), g = x.createGain(); o.frequency.setValueAtTime(f0 * 1.9, t); o.frequency.exponentialRampToValueAtTime(f0 * 0.55, t + d); this.env(g, t, 0.004, v, d); o.connect(g).connect(this.bus[bus]); o.start(t); o.stop(t + d + 0.1); this.nz(t, 0.05, f0 * 14, v * 0.22, bus, 'bandpass', 1); }
-  nz(t, d, f, v, bus = 'sfx', type = 'bandpass', q = 1, f2) { const x = this.x, s = x.createBufferSource(), b = x.createBiquadFilter(), g = x.createGain(); s.buffer = this.noise; s.loop = true; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, t); if (f2) b.frequency.exponentialRampToValueAtTime(f2, t + d); this.env(g, t, Math.min(0.02, d * 0.2), v, d); s.connect(b).connect(g).connect(this.bus[bus]); s.start(t, rnd(0, 1.5)); s.stop(t + d + 0.1); }
-  tone(t, f, f2, d, v, type = 'sine', bus = 'sfx') { const x = this.x, o = x.createOscillator(), g = x.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), t + d); this.env(g, t, 0.006, v, d); o.connect(g).connect(this.bus[bus]); o.start(t); o.stop(t + d + 0.1); }
-  bell(t, n, v = 0.12, d = 1.6, bus = 'voice') { for (const [m, a] of [[1, 1], [2.01, 0.5], [2.76, 0.35], [5.4, 0.18]]) this.tone(t, mtof(n) * m, mtof(n) * m, d / m ** 0.5, v * a, 'sine', bus); } gong(t, v = 0.35, bus = 'voice') { for (const f of [62, 93, 147, 211, 318, 451]) this.tone(t, f * 1.02, f * 0.98, 2.6, (v * 60) / (f + 40), 'sine', bus); this.nz(t, 1.6, 2400, v * 0.12, bus, 'bandpass', 0.6, 500); }
-  /* ---- score ---- */
-  music(m) { this.want = m; if (!this.x || this.mode === m) return; this.mode = m; this.bar = 0; this.next = Math.max(this.next, this.x.currentTime + 0.25); this.phr = null; }
-  setHeat(h) { this.heat = h; }
-  sched() { const x = this.x; if (!x || x.state !== 'running' || !this.mode) return; while (this.next < x.currentTime + 0.35) { const b = this[this.mode === 'lobby' ? 'lobbyBar' : this.mode === 'battle' ? 'battleBar' : 'endBar'](this.next, this.bar++); this.next += b; } }
-  lobbyBar(t, i) { const bt = 60 / 66, root = 62, pr = [0, -3, 5, 7, 0, -3, -5, 7][i % 8], S = PENTA, ch = [root - 24 + pr, root - 12 + pr, root - 5 + pr]; this.pad(ch, t, bt * 4, 0.035, 'sawtooth', 700); this.pluck(root - 24 + pr, t, 0.3, 'music', 0.998, 0.35); const a = [0, 2, 4, 5, 4, 2, 3, 2]; a.forEach((s, k) => { if (Math.random() < 0.85) this.pluck(root + pr * 0 + S[(s + i) % 5] + (s > 4 ? 12 : 0), t + k * bt * 0.5 + rnd(0, 0.012), 0.13 + (k % 4 === 0 ? 0.08 : 0), 'music', 0.997); }); if (i % 4 === 3) for (let k = 0; k < 9; k++) this.pluck(root + 12 + S[k % 5] + 12 * ((k / 5) | 0), t + bt * 3 + k * 0.055, 0.08, 'music', 0.996); if (i % 8 >= 2) { const m = [[4, 2], [3, 1], [2, 1]], n = [[2, 1.5], [4, 0.5], [3, 2]], u = [[0, 1], [1, 1], [2, 2]], Ph = [m, n, u][(i * 7) % 3]; let q = t; for (const [s, d] of Ph) { this.flute(root + 12 + S[s], q, d * bt * 0.96, 0.055); q += d * bt; } } return bt * 4; }
-  battleBar(t, i) { const h = this.heat, bpm = 84 + h * 22, bt = 60 / bpm, root = 57, pr = [0, 0, -4, -2, 0, 3, -4, -2][i % 8], S = MINOR; this.pad([root - 12 + pr, root - 5 + pr, root + pr], t, bt * 4, 0.028 + h * 0.016, 'sawtooth', 600 + h * 1300); this.pluck(root - 24 + pr, t, 0.32, 'music', 0.997, 0.35); if (h > 0.3) this.pluck(root - 24 + pr, t + bt * 2.5, 0.25, 'music', 0.996, 0.4); const D = h > 0.55 ? [[0, 70, 0.6], [0.75, 70, 0.3], [1, 120, 0.3], [1.5, 70, 0.45], [2, 70, 0.55], [2.5, 120, 0.22], [2.75, 120, 0.25], [3, 120, 0.4], [3.5, 90, 0.35]] : h > 0.2 ? [[0, 70, 0.45], [1.5, 70, 0.25], [2, 110, 0.28], [3.5, 90, 0.2]] : i % 2 ? [] : [[0, 60, 0.3]]; for (const [b, f, v] of D) this.drum(t + b * bt, f, v * 0.7, 0.35); const dens = 0.35 + h * 0.6; for (let k = 0; k < 8; k++) if (Math.random() < dens) { const s = (k * 2 + i * 3) % 5; this.pluck(root + 12 + S[s] + (k % 5 === 4 ? 12 : 0), t + k * bt * 0.5, 0.1 + h * 0.08, 'music', 0.993, 0.75); } if (h > 0.6) for (let k = 0; k < 16; k++) this.pluck(root + S[(k % 4 < 2 ? 0 : 2) % 5] + pr, t + k * bt * 0.25, 0.06, 'music', 0.985, 0.9); if (i % 4 === 2 || (h > 0.5 && i % 2 === 0)) { let q = t; for (const [s, d] of [[[4, 1.5], [3, 0.5], [2, 2]], [[2, 1], [3, 1], [4, 2]], [[0, 2], [2, 1], [1, 1]]][(i >> 1) % 3]) { this.flute(root + 12 + S[s] + (h > 0.6 ? 12 : 0), q, d * bt * 0.95, 0.05 + h * 0.02); q += d * bt; } } return bt * 4; }
-  endBar(t, i) { const win = this.mode === 'win', bt = 60 / (win ? 92 : 58), root = win ? 62 : 57, S = win ? PENTA : MINOR, pr = (win ? [0, 5, 7, 0] : [0, -4, -5, 0])[i % 4]; this.pad([root - 12 + pr, root - 5 + pr, root + (win ? 4 : 3) + pr, root + 12 + pr], t, bt * 4, i < 8 ? 0.05 : 0.028, 'sawtooth', win ? 1800 : 600); this.pluck(root - 24 + pr, t, 0.35, 'music', 0.998, 0.35); if (win) { for (let k = 0; k < 8; k++) this.pluck(root + 12 + S[(k * 2 + i) % 5], t + k * bt * 0.5, 0.15, 'music', 0.996); if (i < 6) for (const b of [0, 1, 1.5, 2, 3]) this.drum(t + b * bt, b % 2 ? 110 : 70, 0.45); } let q = t; for (const [s, d] of win ? [[2, 1], [4, 1], [3, 0.5], [4, 1.5]] : [[4, 2], [2, 1], [1, 1]]) { this.flute(root + 12 + S[s], q, d * bt * 0.96, 0.07); q += d * bt; } return bt * 4; }
-  /* ---- ambience ---- */
-  ambience() { const x = this.x, s = x.createBufferSource(), f = x.createBiquadFilter(), g = x.createGain(), l = x.createOscillator(), lg = x.createGain(); s.buffer = this.noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0.05; l.frequency.value = 0.09; lg.gain.value = 0.022; l.connect(lg).connect(g.gain); s.connect(f).connect(g).connect(this.bus.env); s.start(); l.start(); const w = x.createBufferSource(), wf = x.createBiquadFilter(); this.wg = x.createGain(); w.buffer = this.noise; w.loop = true; w.playbackRate.value = 0.7; wf.type = 'bandpass'; wf.frequency.value = 950; wf.Q.value = 0.5; this.wg.gain.value = 0; w.connect(wf).connect(this.wg).connect(this.bus.env); w.start(); const bird = () => { if (x.state === 'running' && this.mode) { const t = x.currentTime, b = rnd(2300, 4200), n = 2 + ((Math.random() * 4) | 0); for (let i = 0; i < n; i++) this.tone(t + i * rnd(0.09, 0.16), b * rnd(0.9, 1.15), b * rnd(0.8, 1.3), 0.08, 0.022, 'sine', 'env'); } setTimeout(bird, rnd(2500, 9000)); }; bird(); }
-  water(v) { if (this.x) this.wg.gain.setTargetAtTime(v * 0.09, this.x.currentTime, 0.4); }
-  /* ---- effects ---- */
-  ui(k) { if (!this.x || this.x.state !== 'running') return; const t = this.x.currentTime; if (k === 'click') { this.pluck(79, t, 0.2, 'sfx', 0.98, 0.8); } else if (k === 'coin') { this.tone(t, 1500, 2100, 0.09, 0.05, 'triangle'); } else if (k === 'deny') this.tone(t, 190, 140, 0.12, 0.12, 'triangle'); else if (k === 'learn') { this.pluck(74, t, 0.25, 'sfx'); this.pluck(81, t + 0.07, 0.25, 'sfx'); } else if (k === 'buy') { this.tone(t, 1300, 1900, 0.07, 0.07, 'triangle'); this.tone(t + 0.07, 1700, 2600, 0.12, 0.06, 'triangle'); } else if (k === 'open') this.nz(t, 0.16, 900, 0.06, 'sfx', 'bandpass', 0.8, 2600); }
-  ok(k, gap) { const t = this.x.currentTime; if (t - (this.last[k] || 0) < gap) return false; this.last[k] = t; return true; }
-  event(e, m) {
-    if (e.e === 'end') { this.music(m.team === null || e.winner === m.team ? 'win' : 'lose'); } if (!this.x || this.x.state !== 'running' || m.speed > 2.5) return; const t = this.x.currentTime, u = m.sim.byId.get(e.id), me = m.me && e.id === m.me.id, at = e.x !== undefined ? e : u; if (!at) return; const d = m.camDist(at), vol = Math.max(0, 1 - d / 30) ** 1.4; if (e.e === 'dmg' && u?.kind === 'hero' && d < 26) this.heat = Math.min(1, this.heat + 0.035); if (vol < 0.03 || (u && !m.see(u))) return; const v = vol * (me ? 1 : 0.7);
-    switch (e.e) {
-      case 'dmg': {
-        const src=m.sim.byId.get(e.src);
-        if(src?.kind!=='hero'||u?.kind!=='hero'||src===u||!m.see(src))break;
-        const own=src===m.me, important=own||me||src===m.follow;
-        if(!important||e.v<.023*u.maxHp||!this.ok('contact',.132))break;
-        const weight=Math.min(1,e.v/u.maxHp*5+(e.crit?.56:.2));
-        const gain=v*(own?1.14:.76)*weight;
-        this.drum(t,e.crit?81:96,gain*.59,.185,'sfx');
-        this.nz(t,.088,4100,gain*.45,'sfx','bandpass',.86,620);
-        if(!e.basic||e.crit){
-          const root=e.type==='magic'?988:740;
-          this.tone(t+.012,root,root*.97,.23,gain*.115);
-          this.tone(t+.028,root*1.51,root*1.49,.32,gain*.069);
-        }
-        break;
-      }
-      case 'melee': if (this.ok('melee', 0.05)) { const b = m.sim.byId.get(e.t), h = u?.kind === 'hero'; this.nz(t, 0.09, h ? 2600 : 1500, v * (h ? 0.28 : 0.08), 'sfx', 'bandpass', 1.2, 900); if (h) this.tone(t, e.crit ? 260 : 190, 70, 0.12, v * 0.3, 'triangle'); if (b?.kind === 'tower') this.nz(t, 0.2, 420, v * 0.2); } break;
-      case 'atk': if (u?.kind === 'hero' && this.ok('atk' + e.id, 0.08)) this.nz(t, 0.14, 700, v * 0.12, 'sfx', 'bandpass', 1.5, 2600); if (u?.kind === 'tower') { this.tone(t, 900, 180, 0.35, v * 0.3, 'sawtooth'); this.nz(t, 0.3, 1800, v * 0.12); } break;
-      case 'phit': if (this.ok('phit', 0.045)) { this.nz(t, 0.1, 1900, v * 0.14, 'sfx', 'bandpass', 1, 500); this.tone(t, 330, 110, 0.09, v * 0.12, 'triangle'); } break;
-      case 'cast': this.cast(u, e, t, v); break; case 'areahit': if (this.ok('ah' + e.vis, 0.09)) this.impact(e.vis, t, v); break; case 'fx': if (this.ok('fx' + e.k, 0.08)) this.impact(e.k, t, v); break;
-      case 'dash': this.nz(t, 0.28, 500, v * 0.3, 'sfx', 'bandpass', 1.4, 3400); break; case 'death': if (u?.kind === 'hero') { this.tone(t, 320, 60, 0.7, v * 0.3, 'triangle'); this.nz(t, 0.6, 900, v * 0.16, 'sfx', 'lowpass', 1, 120); } else if (u?.kind === 'minion' && this.ok('md', 0.07)) this.nz(t, 0.12, 620, v * 0.09); break; case 'level': if (me) [74, 78, 81, 86].forEach((n, i) => this.pluck(n, t + i * 0.06, 0.28, 'sfx')); break; case 'heal': if (this.ok('heal', 0.3)) this.tone(t, 620, 980, 0.3, v * 0.08, 'sine'); break; case 'recall': if (e.on) { this.tone(t, 300, 620, 1.6, v * 0.1, 'sine'); this.tone(t, 450, 930, 1.6, v * 0.06, 'sine'); } break; case 'tower': this.nz(t, 1.5, 420, 0.7, 'sfx', 'lowpass', 1, 60); this.drum(t, 50, 0.8, 0.9, 'sfx'); for (let i = 0; i < 6; i++) this.nz(t + 0.1 + i * 0.11, 0.2, rnd(300, 1100), 0.22); break; case 'cc': if (u?.kind === 'hero' && this.ok('cc', 0.2)) this.tone(t, 1250, 620, 0.22, v * 0.1, 'triangle'); break; case 'respawn': if (me) this.bell(t, 74, 0.12, 1.4, 'sfx'); break; default:
+  get running(){return this.x?.state==='running'&&!settings.mute}
+  unlock(){
+    if(this.x){
+      if(this.x.state==='suspended'&&!document.hidden)this.x.resume().catch(()=>{});
+      return;
     }
+    const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    const x=this.x=new C({latencyHint:'interactive'});
+    const m=this.mix=new StageMix(x);
+    this.output=m.output;this.bus=m.bus;this.comp=m.comp;
+    this.cast=new Performers(m);
+    this.ready=Promise.all(['foundry','warcry','impact','garden','forge'].map(k=>m.load(k)));
+    this.score=new Score(m);this.volumes();
+    if(this.theatre)this.primeTheatre();
+    if(this.mode)this.score.enter(this.mode);
   }
-  cast(u, e, t, v) { const h = u.hero.id, ult = e.slot === 3; const F = { lingxiao: () => { this.nz(t, 0.35, 600, v * 0.4, 'sfx', 'bandpass', 2, 2600); this.tone(t, 130, 260, 0.35, v * 0.2, 'sawtooth'); }, yueying: () => { this.nz(t, 0.18, 4200, v * 0.3, 'sfx', 'bandpass', 3, 1400); this.tone(t, 900, 400, 0.22, v * 0.1, 'triangle'); }, xingli: () => [86, 90, 93, 98].forEach((n, i) => this.tone(t + i * 0.045, mtof(n), mtof(n), 0.4, v * 0.07)), zhuguang: () => { this.pluck(50, t, v * 0.5, 'sfx', 0.96, 0.9); this.nz(t, 0.16, 3000, v * 0.16); }, zhenyue: () => { this.drum(t, 55, v * 0.8, 0.5, 'sfx'); this.nz(t, 0.4, 260, v * 0.35, 'sfx', 'lowpass'); }, lingxi: () => { this.tone(t, 420, 840, 0.4, v * 0.14); this.tone(t + 0.06, 640, 1250, 0.35, v * 0.08); this.nz(t, 0.5, 900, v * 0.12, 'sfx', 'bandpass', 2, 2200); }, yanhuang: () => { this.nz(t, 0.55, 700, v * 0.45, 'sfx', 'lowpass', 1, 2400); this.tone(t, 180, 90, 0.4, v * 0.2, 'sawtooth'); }, jianchen: () => { this.tone(t, 2200, 3100, 0.3, v * 0.07, 'triangle'); this.nz(t, 0.2, 5200, v * 0.2, 'sfx', 'bandpass', 4); }, leisun: () => { for (let i = 0; i < 4; i++) this.nz(t + i * 0.04, 0.05, rnd(1800, 5200), v * 0.35, 'sfx', 'highpass'); this.tone(t, 110, 60, 0.2, v * 0.2, 'sawtooth'); }, xuanming: () => { [96, 91, 88].forEach((n, i) => this.tone(t + i * 0.05, mtof(n), mtof(n) * 0.98, 0.35, v * 0.07, 'triangle')); this.nz(t, 0.35, 3800, v * 0.16, 'sfx', 'highpass'); } }; F[h]?.(); if (ult) { this.gong(t, v * 0.3, 'sfx'); this.tone(t, 70, 140, 0.8, v * 0.3, 'sawtooth'); } }
-  impact(k, t, v) { if (/meteor|fire|boom|sunburst|burst/.test(k)) { this.nz(t, 0.6, 900, v * 0.5, 'sfx', 'lowpass', 1, 90); this.drum(t, 62, v * 0.6, 0.45, 'sfx'); } else if (/light|thunder|smite|elec|chain/.test(k)) { for (let i = 0; i < 5; i++) this.nz(t + i * 0.03, 0.05, rnd(1500, 6000), v * 0.4, 'sfx', 'highpass'); this.nz(t + 0.05, 0.7, 300, v * 0.4, 'sfx', 'lowpass', 1, 60); } else if (/ice|frost|bliz|crystal/.test(k)) { for (let i = 0; i < 4; i++) this.tone(t + i * 0.03, rnd(1800, 3800), rnd(1500, 2600), 0.2, v * 0.06, 'triangle'); this.nz(t, 0.25, 4200, v * 0.2, 'sfx', 'highpass'); } else if (/rock|quake|shock|ward/.test(k)) { this.drum(t, 46, v * 0.8, 0.6, 'sfx'); this.nz(t, 0.5, 300, v * 0.4, 'sfx', 'lowpass', 1, 70); } else if (/splash|heal|tidal|lotus/.test(k)) { this.nz(t, 0.5, 1200, v * 0.28, 'sfx', 'bandpass', 0.8, 400); this.tone(t, 300, 700, 0.2, v * 0.08); } else if (/sword|spin|slash|gold|moon|execute/.test(k)) this.nz(t, 0.24, 2000, v * 0.32, 'sfx', 'bandpass', 2, 5200); else if (/flash|recall|nova|star|echo/.test(k)) { this.tone(t, 500, 1500, 0.25, v * 0.14); this.tone(t, 760, 2200, 0.25, v * 0.08); } else if (/breath/.test(k)) this.nz(t, 1.2, 400, v * 0.6, 'sfx', 'lowpass', 1, 1600); else if (/smoke/.test(k)) this.nz(t, 0.4, 500, v * 0.2, 'sfx', 'lowpass'); }
-  announce(o) { if (!this.x || this.x.state !== 'running') return; const t = this.x.currentTime + 0.02, B = (n, d, v = 0.1) => this.bell(t + d, n, v); if (o.p >= 3) this.gong(t, o.p >= 5 ? 0.5 : 0.32); const N = { first: [69, 74, 81], multi: [69, 72, 76, 81, 86].slice(0, (o.n || 2) + 1), streak: [69, 76, 81], ace: [57, 69, 76, 81, 88], tower: [62, 57], boss: [50, 57, 62], kill: [74, 81], miss: [81, 81], signal: [81, 86], start: [62, 69, 74] }[o.k] || [74]; N.forEach((n, i) => B(n, i * 0.09, o.p >= 3 ? 0.11 : 0.06)); if (o.p >= 4) for (const b of [0, 0.16, 0.32]) this.drum(t + b, 60, 0.5, 0.4, 'voice'); this.say(o.t, o.p); }
-  say(txt, p) { if (!settings.voice || settings.mute || p < 2 || !window.speechSynthesis) return; const S = speechSynthesis, V = S.getVoices().find((v) => /zh[-_]CN/i.test(v.lang)); if (!V) return; if (S.speaking) { if (p < 4) return; S.cancel(); } const u = new SpeechSynthesisUtterance(txt); u.voice = V; u.lang = 'zh-CN'; u.rate = 1.05; u.pitch = 0.85; u.volume = settings.vol.voice * settings.vol.master; S.speak(u); }
-  frame(dt, m) { this.heat = Math.max(0, this.heat - dt * 0.07); if (!m || !this.x) return; this.wT = (this.wT || 0) - dt; if (this.wT < 0) { this.wT = 0.4; const f = m.cam.f, d = Math.abs(f.x - f.z) / 1.414; this.water(Math.max(0, 1 - d / 16)); } }
+  volumes(){
+    if(!this.x)return;
+    const v=settings.vol,t=this.x.currentTime;
+    if(!settings.voice||settings.mute||!v.voice||!v.master)this.cancelVoice();
+    this.cast.enabled=!settings.mute&&v.master>0&&v.hero>0;
+    if(!this.cast.enabled){
+      this.cast.stop();
+      this.mix.underscoring.gain.cancelScheduledValues(t);
+      fade(this.mix.underscoring,1,t,.032);
+    }
+    fade(this.mix.master,settings.mute?0:v.master,t,.012);
+    for(const [k,level] of Object.entries({music:.91,sfx:1.14,env:1.05,voice:.76,hero:1.14}))
+      fade(this.bus[k],v[k]*level,t,.024);
+  }
+  primeTheatre(){
+    this.theatre=true;
+    if(this.mix)for(const k of ['encore','score/sunrise','score/eclipse'])this.mix.load(k);
+  }
+  music(mode,offset=0){
+    if(this.mode===mode&&!this.paused&&!offset)return;
+    this.mode=mode;this.pause(false);
+    this.heat=0;this.hold=0;this.last.clear();
+    this.cancelVoice();
+    if(!this.mix)return;
+    this.cast.stop();this.cast.reset();
+    this.mix.clear(!offset&&['win','lose','sunrise','eclipse'].includes(mode));
+    this.score.enter(mode,offset);
+  }
+  pause(value){
+    if(this.paused===value)return;
+    this.paused=value;
+    if(!this.mix)return;
+    const t=this.x.currentTime;
+    if(value){this.mix.clear();this.cancelVoice();this.cast.reset()}
+    else this.endPreview();
+    fade(this.mix.score,value?.64:1,t,.13);
+  }
+  setHeat(v){this.heat=v;this.hold=0}
+  raise(v){
+    this.heat=Math.max(this.heat,v);
+    if(v>.42)this.hold=Math.max(this.hold||0,this.x.currentTime+(v>=.85?2.28:1.42));
+  }
+  ok(k,dt){
+    const t=this.x.currentTime;
+    if(t<(this.last.get(k)??-1))return false;
+    this.last.set(k,t+dt);return true;
+  }
+  play(k,v,options){if(this.running)return this.mix.play(k,v,options)}
+  accent(weight){if(settings.vol.sfx>0)this.mix.accent(weight)}
+  ui(k){
+    if(!this.running||!this.ok('ui'+k,k==='coin'?.12:.047))return;
+    const key=({learn:'seal',buy:'coin'})[k]||k;
+    this.play(key,k==='click'?.24:.33,{ui:true,bus:'sfx',priority:3,rate:k==='buy'?.87:1});
+  }
+  async preview(k,hero,kit,ult){
+    this.unlock();await this.ready;
+    if(!this.running||!this.paused||!this.ok('preview',.3))return;
+    this.endPreview();
+    this.audition=audition(this,k,hero,kit,ult);
+  }
+  endPreview(){
+    for(const f of this.audition||[])if(this.mix.voices.has(f))this.mix.release(f,this.x.currentTime);
+    this.audition=null;
+  }
+  event(e,m){matchEvent(this,e,m)}
+  announce(o){
+    if(!this.running)return;
+    const major=o.p>=3;
+    const key=o.red?'fallen':o.p>=4?'fanfare':o.k==='kill'?'kill':major?'seal':'call';
+    this.play(key,major?.57:.35,{priority:4,bus:'voice',rate:o.red?.93:1});
+    if(major)this.play(o.red?'stone':'chime',.26,{priority:3,bus:'voice',delay:.074});
+    if(!settings.voice||o.p<2||!window.speechSynthesis)return;
+    const voice=speechSynthesis.getVoices().find(v=>/zh[-_]CN/i.test(v.lang));
+    if(!voice||!settings.vol.voice||!settings.vol.master)return;
+    if(speechSynthesis.speaking){if(o.p<4)return;this.cancelVoice()}
+    // Do not read over a battle call. Only decisive announcements may preempt it.
+    const c=this.cast.current;
+    if(c?.words&&this.mix.voices.has(c.f)&&o.p<4)return;
+    this.cast.stop();this.cast.announcing=true;
+    const u=this.spoken=new SpeechSynthesisUtterance(o.t);
+    u.voice=voice;u.lang='zh-CN';u.rate=1.01;u.pitch=.96;
+    u.volume=settings.vol.voice*settings.vol.master;
+    u.onend=u.onerror=()=>{if(this.spoken===u){this.spoken=null;this.cast.announcing=false}};
+    speechSynthesis.speak(u);
+  }
+  cancelVoice(){
+    if(this.spoken){speechSynthesis.cancel();this.spoken=null;this.cast.announcing=false}
+  }
+  frame(dt,m,wild){
+    if(!this.x)return;
+    if(m)this.pause(!!m.paused);
+    if(this.paused)return;
+    const t=this.x.currentTime,active=this.mode==='battle'||this.mode==='explore';
+    if(t>this.hold)this.heat=Math.max(0,this.heat-dt*.235);
+    const focus=wild?.me||m?.cam?.f;
+    const baseline=!active?0:wild?.boss&&!wild.boss.dead?.96:
+      wild&&!wild.free&&wild.alive<=4?.83:this.mode==='battle'?.28:0;
+    if(focus&&t>=(this.nextBank||0)){
+      this.nextBank=t+.22;
+      this.river=Math.max(0,1-riverDist(focus.x,focus.z)/13);
+    }
+    this.score.update(Math.max(this.heat,baseline),this.river||0,wild?.me.glide?1:0);
+  }
 }

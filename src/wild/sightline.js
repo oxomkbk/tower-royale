@@ -62,7 +62,7 @@ export function clearView(p,dt,range){
   const {sim}=p.g,m=sim.me, eye=p.eye, ray=p.ray, cam=p.cam;
   let state=p.clearance;
   if(!state||state.owner!==m)
-    state=p.clearance={owner:m,lift:0,slide:1,returnSpeed:0};
+    state=p.clearance={owner:m,lift:0,slide:1,returnSpeed:0,brush:0};
   // Ease back towards the player's centre before the outer shoulder clips.
   // A hard obstruction still takes precedence over any visual smoothing.
   const dx=eye.x-m.x,dz=eye.z-m.z;
@@ -70,23 +70,51 @@ export function clearView(p,dt,range){
   // still block arrows, but crossing their underside must not snap the boom.
   const hard=sim.solid(eye.x,eye.y,eye.z,.2,false);
   const tight=hard||sim.solid(eye.x,eye.y,eye.z,.63,false);
-  const side=tight?.15:1;
-  state.slide+=(side-state.slide)*(1-Math.exp(-(tight?17:6)*dt));
-  if(hard&&sim.solid(m.x+dx*state.slide,eye.y,m.z+dz*state.slide,.2,false))state.slide=0;
+  // While vaulting a low edge, leave less lag between the body and
+  // the pivot. This keeps a lateral dodge inside the shoulder frame.
+  const nearSlope=smoothstep(state.ridge||0,.35,2.3);
+  const side=tight?.15:1-.67*nearSlope;
+  state.slide+=(side-state.slide)*(1-Math.exp(-(tight?17:nearSlope>.1?12:6)*dt));
+  if(hard&&sim.solid(m.x+dx*state.slide,eye.y,m.z+dz*state.slide,.2,false)){
+    // Only surrender the blocked part of the shoulder offset on a glancing
+    // hit. A full reset at high dash speeds can shove the lens several metres.
+    let lo=0,hi=state.slide;
+    for(let i=0;i<5;i++){
+      const t=(hi+lo)*.5;
+      if(sim.solid(m.x+dx*t,eye.y,m.z+dz*t,.2,false))hi=t;
+      else lo=t;
+    }
+    state.slide=lo;
+  }
   eye.x=m.x+dx*state.slide;eye.z=m.z+dz*state.slide;
   const s=Math.sin(p.yaw),c=Math.cos(p.yaw);
   let reach=tangentReach(eye,ray,s,c,range,state);
   const tower=state.tower;
-  let lookingUp=false;
+  let lookingUp=false,ridge=0;
+  // An oblique roll across the river bank can put one corner of the near
+  // plane against a slope while the optical axis is still in open air.
+  // Look over low ground instead of cutting several metres off the boom.
+  // Keep the physical ray unchanged for an unlocked manual shot.
+  const allowRise=(p.auto||p.target)&&ray.y<.08&&eye.y>m.y+1;
   for(let t=.28;t<range+.28;t+=.17){
     const x=eye.x-ray.x*t,y=eye.y-ray.y*t,z=eye.z-ray.z*t;
     // Two lateral terrain samples keep the near plane out of steep ledges
     // even when its centre is still in clear air.
     const margin=.21+.14*smoothstep(t,.6,2.4);
-    const clearance=y-Math.max(sim.floor(x+c*margin,z-s*margin),sim.floor(x-c*margin,z+s*margin));
+    const sideFloor=Math.max(sim.floor(x+c*margin,z-s*margin),sim.floor(x-c*margin,z+s*margin));
+    let clearance=y-sideFloor,raised=0;
+    if(allowRise&&t>1.25&&clearance<1.05){
+      const center=sim.floor(x,z);
+      const need=Math.max(0,Math.max(center+.49,sideFloor+.33)-y)*range/t;
+      if(need<3.92){
+        ridge=Math.max(ridge,need+.39*(1-smoothstep(clearance,.19,1.05)));
+        raised=need*t/range;
+        clearance=Math.max(.62,clearance+raised);
+      }
+    }
     if(clearance>.23&&clearance<.61)reach=Math.min(reach,Math.max(.19,t-.29)+(range-t+.29)*smoothstep(clearance,.23,.61));
     const cutaway=tower&&(x-tower.x)**2+(z-tower.z)**2<(tower.r+.25)**2;
-    if(clearance<=.23||(!cutaway&&sim.solid(x,y,z,.25,false))){
+    if(clearance<=.23||(!cutaway&&sim.solid(x,y+raised,z,.25,false))){
       if(t-.29<reach){
         reach=Math.max(.19,t-.29);
         const ground=sim.floor(x,z);
@@ -105,9 +133,13 @@ export function clearView(p,dt,range){
   // A short boom normally crops the player. Lift into the space above the
   // shoulder instead. Arrows fired without a lock must retain their reticle.
   const brush=reeds(sim,eye,ray,p.arm);
-  const lift=Math.max(brush,wall*3.03)*(1-freeAim*.9);
+  state.ridge=ridge;
+  // Reeds aren't solid. Ease back down across narrow gaps between clumps,
+  // without delaying the faster response required at an opaque obstacle.
+  state.brush+=(brush-state.brush)*(1-Math.exp(-(brush>state.brush?16:5)*dt));
+  const lift=Math.max(ridge,state.brush,wall*3.03)*(1-freeAim*.9);
   state.lift+=clamp((lift-state.lift)*(1-Math.exp(-(lift>state.lift?13:7)*dt)),-dt*7,dt*10);
-  if(state.lift<.002&&lift===0)state.lift=0;
+  if(state.lift<.002&&lift<.002)state.lift=0;
   const pos=cam.position.copy(eye).addScaledVector(ray,-p.arm);
   const floor=sim.floor(pos.x,pos.z)+.26;
   const up=state.lift;

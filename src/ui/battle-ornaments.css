@@ -1,0 +1,24 @@
+/* Shared in-match accents. No timers, layout reads or screen-wide effects. */
+.wPlay .wActions .bnCrown,#hud .sb .bnCrown{
+ display:block;position:absolute;inset:-16%;width:132%;height:132%;pointer-events:none;
+ color:#ffdc91;opacity:0;transform:scale(.87);transition:opacity .24s,transform .28s cubic-bezier(.2,.8,.4,1.55)
+}
+.wPlay .wActions .lit .bnCrown,#hud .sb.s3.rdy .bnCrown{opacity:1;transform:scale(1)}
+.wPlay .wa-ult.lit .bnCrown,#hud .sb.s3.rdy .bnCrown{filter:drop-shadow(0 0 3px #ff97347a)}
+.bnNeedle{
+ position:absolute;inset:-8%;border-radius:50%;pointer-events:none;opacity:0;
+ background:conic-gradient(from -46deg,transparent,#7cffde88 31deg,#bcfffa 45deg,#7cffde88 59deg,transparent 92deg);
+ mask:radial-gradient(closest-side,transparent 86%,black 88% 93%,transparent 95%)
+}
+.bnMoving .bnNeedle{opacity:1}
+#hud.mob .joy.bnMoving,.touch .wPlay .wStick.bnMoving{border-color:#92ffe1;background-color:#15545950}
+.bnTrack{position:relative;overflow:hidden}
+.bnTrack:before{
+ content:"";position:absolute;inset:0;background:#fff0c9;transform:scaleX(var(--ratio,1));transform-origin:left
+}
+.bnTrack.bnFollow:before{transition:transform .3s .095s ease-out}
+.bnTrack:after{content:"";pointer-events:none;position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#07213080 calc(20% - 1px) 20%)}
+.bnTrack>*{position:relative}
+@media(prefers-reduced-motion:reduce){
+ .bnTrack.bnFollow:before,.wPlay .wActions .bnCrown,#hud .sb .bnCrown{transition:none}
+}

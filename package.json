@@ -9,8 +9,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "test:sim": "node tools/simtest.mjs",
-    "test:wild": "node tools/wildtest.mjs && node tools/trialtest.mjs && node tools/hunttest.mjs && node tools/footworktest.mjs && node tools/followtest.mjs && node tools/dueltest.mjs && node tools/autotest.mjs",
-    "test:gait": "node tools/gaittest.mjs",
+    "test:wild": "node tools/wildtest.mjs && node tools/trialtest.mjs && node tools/hunttest.mjs && node tools/footworktest.mjs && node tools/followtest.mjs && node tools/dueltest.mjs && node tools/autotest.mjs && npm run test:impact",
+    "test:impact": "node tests/wild-tactics.mjs && node tests/wild-chime.mjs && node tests/wild-ground.mjs && node tests/wild-crowd.mjs && node tests/wild-mobility.mjs && node tests/wild-links.mjs && node tests/wild-marks.mjs && node tests/wild-camera.mjs && node tests/wild-exchanges.mjs && node tests/wild-tempo.mjs && node tests/wild-flights.mjs && node tests/canyon-wakes.mjs && node tests/wild-pressure.mjs && node tests/canyon-motion.mjs && node tests/wild-impulse.mjs && node tests/wild-clock.mjs && node tests/wild-hands.mjs && node tests/wild-binds.mjs && node tests/wild-sparring.mjs",
+    "test:mastery": "node tests/wild-mastery.mjs",
+    "test:sound": "node tests/sound-stage.mjs && node tests/canyon-audio.mjs && node tests/warcry.mjs && node tests/finishers.mjs && node tests/wild-curtain.mjs",
+    "test:gait": "node tools/gaittest.mjs && node tests/wild-stride.mjs && node tests/wild-strikes.mjs && node tests/wild-defense.mjs",
     "test:replay": "node tools/replaytest.mjs"
   },
   "dependencies": {

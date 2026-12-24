@@ -12,6 +12,7 @@ import { occlude, occUniforms, OCC_HEAD } from './occlude.js';
 import { SPOTS, riverLotus } from './landmarks.js';
 import { sprayTexture, sprayMesh } from './sprays.js';
 import { borderGardens } from './gardens.js';
+import {duelView,duelMask} from './duel-view.js';
 
 const WIND = `uniform float uTime; uniform float uWind; vec3 sway(vec3 p, vec3 o, float k){ float phase=uTime*1.3+o.x*.35+o.z*.28;
    float a=sin(phase)*.65+sin(uTime*2.7+o.x*.9-o.z*.5+p.y*.8)*.29;
@@ -20,13 +21,27 @@ const WIND = `uniform float uTime; uniform float uWind; vec3 sway(vec3 p, vec3 o
    p.z+=(a*.6-.18*flutter)*k*uWind;
    p.y+=.09*flutter*k*uWind; return p; }`;
 export function leafMat(tex, o = {}) {
-  const { userK: k = .5, fade, ...options } = o;
+  const { userK: k = .5, fade, lowBed, ...options } = o;
   const m = new T.MeshStandardMaterial({ map: tex, alphaTest: 0.42, side: T.DoubleSide, roughness: 0.82, metalness: 0, vertexColors: true, ...options });
   m.shadowSide = T.DoubleSide; m.alphaToCoverage = true;
   m.onBeforeCompile = (s) => { s.uniforms.uTime = shared.time; s.uniforms.uWind = shared.wind; s.uniforms.uSun = shared.sunDir; s.uniforms.uSunC = shared.sunCol; s.uniforms.uHero = shared.hero; occUniforms(s.uniforms);
+    if(fade||lowBed){
+      // Deflect an entire plant at its root. The tips don't shimmer
+      // individually when the camera passes through tall flowers.
+      s.uniforms.duel=duelView;
+      s.vertexShader=duelMask+s.vertexShader.replace('#include <project_vertex>',`
+        #ifdef USE_INSTANCING
+          if(duel[0].w>0.){
+            vec3 stem=(modelViewMatrix*instanceMatrix*vec4(0.,.72,0.,1.)).xyz;
+            float clear=duelClear(stem)*smoothstep(.47,2.14,-stem.z);
+            transformed.y*=.17+.83*clear;
+          }
+        #endif
+        #include <project_vertex>`);
+    }
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${WIND} varying vec3 vWP;`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvec3 io=vec3(0.); \n#ifdef USE_INSTANCING\nio=instanceMatrix[3].xyz;\n#endif\ntransformed=sway(transformed,io,${k.toFixed(2)}*smoothstep(.02,2.8,position.y)*.22+${k.toFixed(2)}*.085*smoothstep(.04,.75,position.y)*sin(position.x*3.+position.y*2.));`).replace('#include <project_vertex>', `#include <project_vertex>\nvec4 wq=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwq=instanceMatrix*wq;\n#endif\nvWP=(modelMatrix*wq).xyz;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform vec3 uSun,uSunC,uHero; ' + OCC_HEAD).replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${m.alphaTest ? '' : 'gl_FragColor.a=1.;'} occApply(gl_FragColor, ${fade ? 'mix(.3,1.,smoothstep(1.,2.8,length((vWP-uHero).xz)))' : 'occFade(vWP,.14)'});`)
-      .replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n vec3 Vd=normalize(cameraPosition-vWP); float tr=pow(max(0.,dot(-Vd,uSun)*.5+.5),4.); float rim=pow(1.-min(1.,abs(dot(normal,normalize(vViewPosition)))),2.); totalEmissiveRadiance += diffuseColor.rgb*(uSunC*(.054+tr*.43+rim*.13)+vec3(.10,.125,.15));'); }; m.customProgramCacheKey = () => 'leaf' + k + (fade ? 'f' : '') + (m.alphaTest ? 't' : ''); return m;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; uniform vec3 uSun,uSunC,uHero; ' + OCC_HEAD).replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${m.alphaTest ? '' : 'gl_FragColor.a=1.;'} occApply(gl_FragColor, ${fade ? 'smoothstep(.55,1.73,length(vViewPosition))*mix(.3,1.,smoothstep(1.,2.8,length((vWP-uHero).xz)))' : 'smoothstep(.45,1.33,length(vViewPosition))*occFade(vWP,.14)'});`)
+      .replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;')).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n vec3 Vd=normalize(cameraPosition-vWP); float tr=pow(max(0.,dot(-Vd,uSun)*.5+.5),4.); float rim=pow(1.-min(1.,abs(dot(normal,normalize(vViewPosition)))),2.); totalEmissiveRadiance += diffuseColor.rgb*(uSunC*(.054+tr*.43+rim*.13)+vec3(.10,.125,.15));'); }; m.customProgramCacheKey = () => 'leaf' + k + (lowBed?'b':'') + (fade ? 'f' : '') + (m.alphaTest ? 't' : ''); return m;
 }
 const cardGeo = (cards) => { const pos = [], nor = [], uv = [], col = [], idx = []; let n = 0; const M = new T.Matrix4(), q = new T.Quaternion(), v = new T.Vector3(); for (const c of cards) { q.setFromEuler(new T.Euler(c.rx, c.ry, c.rz)); M.compose(new T.Vector3(c.x, c.y, c.z), q, new T.Vector3(c.s, c.s * (c.a || 1), c.s)); for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) { v.set(a, b, 0).applyMatrix4(M); pos.push(v.x, v.y, v.z); const nx = v.x - c.cx, ny = (v.y - c.cy) + 0.5, nz = v.z - c.cz, l = Math.hypot(nx, ny, nz) || 1; nor.push(nx / l, ny / l, nz / l); uv.push(a + 0.5, b + 0.5); const L = c.l ?? 1; const tip = smooth(-.2,1.2,ny);
       col.push(L*(.75+.37*tip),L*(.85+.22*tip),L*(1.11-.19*tip)); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); n += 4; } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g; };
@@ -92,7 +107,7 @@ export class Foliage {
     this.buildBushes(R, atlas);
     this.buildGrass(R);
     this.buildPlants(R, atlas);
-    borderGardens(this.put.bind(this),this.group,atlas,leafMat(null,{color:0xffffff,alphaTest:0,userK:.68}));
+    borderGardens(this.put.bind(this),this.group,atlas,leafMat(null,{color:0xffffff,alphaTest:0,userK:.68,lowBed:true}));
     riverLotus(this.put.bind(this), this.group, atlas);
   }
   buildBushes(R, atlas) { // tall reed bushes that hide units
@@ -121,7 +136,7 @@ export class Foliage {
     const LL = [[], [], []]; for (let i = 0; i < 4700; i++) { const x = R.r(-HALF, HALF), z = R.r(-HALF, HALF), d = walkSdf(x, z); if (d > 2.4 || (d > 0.1 && d < 1.2) || laneDist(x, z) < 0.3 || riverDist(x, z) < RIVER_HW + 0.8 || baseDist(x, z) < 0.5 || pitDist(x, z) < 0.5 || fbm(x * 0.2 + 9, z * 0.2, 2) < 0.56) continue; LL[(fbm(x * 0.07, z * 0.07, 2) * 9 | 0) % 3].push({ x, y: groundY(x, z), z, s: R.r(0.7, 1.3), ry: R.r(0, 6.28) }); }
     const palette=[0x75adff,0xff6299,0xffae4a];
     this.flowerMats=palette.map(()=>leafMat(null,{
-      color:0xffffff,alphaTest:0,userK:.56,roughness:.61,emissive:0x695a73,emissiveIntensity:.12
+      color:0xffffff,alphaTest:0,userK:.56,lowBed:true,roughness:.61,emissive:0x695a73,emissiveIntensity:.12
     }));
     LL.forEach((list,i)=>this.put(this.group,[[crocus(palette[i]),this.flowerMats[i]]],
       list,{chunk:40,cast:false}));

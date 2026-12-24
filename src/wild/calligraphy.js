@@ -1,14 +1,21 @@
 /** A pooled brushstroke. The stroke travels around an open arc, leaving
  * filaments on the inner edge. Its centre stays transparent for targeting. */
 import * as T from 'three';
-import {P} from '../render/vfx.js';
 import {prepareApparitions} from './apparitions.js';
 import {volleyContact} from './actor-arts.js';
-const paints={jianchen:'#47ecff',yueying:'#bd6fff',lingxiao:'#ffbe37',zhuguang:'#ff572f'};
+import {prepareWave,rising} from './edge-wave.js';
+import {clash,pursuitSlope} from './contact.js';
+import {strikeSite} from './weight-transfer.js';
+import {prepareWake} from './blade-wake.js';
+import {prepareFlights} from './weapon-flights.js';
+import {mark} from './impact-marks.js';
+import {prepareTuned} from './tuned-links.js';
+const paints={jianchen:'#47ecff',yueying:'#bd6fff',lingxiao:'#ffbe37',zhuguang:'#ff572f',
+  zhenyue:'#ffad50',leisun:'#8981ff'};
 const white='#fff3c8',gold='#ffd967';
 const mat=()=>new T.ShaderMaterial({
-  side:T.DoubleSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false,
-  uniforms:{age:{value:0},tint:{value:new T.Color()},arc:{value:3},seed:{value:0}},
+  side:T.DoubleSide,transparent:true,blending:T.AdditiveBlending,depthWrite:false,forceSinglePass:true,
+  uniforms:{age:{value:0},tint:{value:new T.Color()},arc:{value:3},seed:{value:0},gain:{value:1}},
   vertexShader:`
     uniform float age,arc,seed;
     varying vec2 v;
@@ -22,7 +29,7 @@ const mat=()=>new T.ShaderMaterial({
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
     }`,
   fragmentShader:`
-    uniform vec3 tint; uniform float age,seed;
+    uniform vec3 tint; uniform float age,seed,gain;
     varying vec2 v;
     void main(){
       float t=v.x, y=v.y;
@@ -36,7 +43,7 @@ const mat=()=>new T.ShaderMaterial({
       float mist=sin(y*3.141593)*(.21+silk*.39);
       vec3 color=tint*(mist+core*1.46)+vec3(.74,.94,1.)*core;
       float vis=tail*head*(1.-age*age)*smoothstep(.0,.18,t)*smoothstep(0.,.1,1.-t);
-      gl_FragColor=vec4(color*2.4,vis);
+      gl_FragColor=vec4(color*2.11,vis*gain);
     }`
 });
 let sheet;
@@ -45,6 +52,7 @@ function stroke(f,x,y,z,yaw,bank,r,c,life,delay=0,arc=3.6,flip=1){
   f.mesh('wild-ink',sheet,mat,life,(k,m)=>{
     const u=m.material.uniforms;
     u.age.value=k;u.tint.value.set(c);u.arc.value=arc;u.seed.value=bank*13;
+    u.gain.value=(f.flash===false?.4:1)*(.43+.57*(f.crowd??1));
     m.rotation.set(.02,yaw,bank,'YXZ');
     m.position.set(x,y,z);
     m.scale.set(r*flip,r,r);
@@ -52,8 +60,32 @@ function stroke(f,x,y,z,yaw,bank,r,c,life,delay=0,arc=3.6,flip=1){
 }
 // Use the regular pool so the first heavy hit gets a linked program.
 export function prepareStroke(f){
+  prepareFlights(f);
+  prepareTuned(f);
+  prepareWake(f);
+  prepareWave(f);
   prepareApparitions(f);
   if(!f.pool['wild-ink']?.length)stroke(f,0,-80,0,0,0,.01,white,.01);
+}
+// A hit can resolve several targets in the same simulation tick. Prefer
+// special strikes to ordinary third cuts and leave the victim's centre open.
+const lastMark=new WeakMap();
+function struck(f,s,e){
+  const {u,target:v,counter,riposte,weave,combo,pursuit}=e;
+  if(!v||(!riposte&&!counter&&!weave&&!pursuit&&combo!==3))return;
+  const a=Math.atan2(v.x-u.x,v.z-u.z);
+  if(e.blocked??(v.guard&&Math.cos(v.yaw-a)<-.12))return;
+  if(lastMark.get(s)===s.tick)return;
+  const special=riposte||counter||weave||pursuit;
+  if(!special&&(u.notes===2||f.live?.length>42||f.q<.7))return;
+  lastMark.set(s,s.tick);
+  const {x,y,z}=strikeSite(e);
+  const bank=riposte?-.39:counter?.41:pursuit?pursuitSlope[u.hero]:weave?.19:-.12;
+  // The edge punches through first. Leave the crest just past the target
+  // so it remains visible beside the weapon during a pursuit hit stop.
+  const lead=pursuit?.46:0;
+  mark(f,u.hero,x+Math.sin(a)*lead,y,z+Math.cos(a)*lead,a,
+    pursuit?1.03:special?.96:.75,bank,special?.41:.18,pursuit?.047:.024);
 }
 export function flourish(f,s,e){
   const {u,type,target}=e;
@@ -62,22 +94,23 @@ export function flourish(f,s,e){
       volleyContact(f,e,u===s.me);
     return;
   }
+  if((type==='guard'||type==='parry'||type==='perfect')&&(u===s.me||target===s.me)){
+    clash(f,e,u===s.me);
+    return;
+  }
   if(u!==s.me)return;
   const c=paints[u.hero],{x,y,z,yaw}=u;
-  if(type==='hit'&&e.combo&&!target.guard){
-    const r=target.boss?1.2:target.beast?.55:.35;
-    const px=e.x-Math.sin(yaw)*r,pz=e.z-Math.cos(yaw)*r,h=e.y;
-    f.one(px,h,pz,{type:P.star,c:white,c2:c,s:e.heavy?1.21:.69,life:.12});
-    f.burst(px,h,pz,{type:P.spark,c,c2:white,n:e.heavy?14:7,s:.22,
-      vx:Math.cos(yaw)*(e.combo===2?-5:5),vz:-Math.sin(yaw)*(e.combo===2?-5:5),vy:e.combo===4?7:1,sp:3,life:.32,g:-9});
-    if(e.combo===3)stroke(f,x,y+1,z,yaw,-.93,3.2,c,.31,0,2.7);
+  if(type==='hit'){
+    struck(f,s,e);
+  }else if(type==='plunge'){
+    rising(f,u,e.followup?gold:c,true);
   }else if(type==='finisher'){
-    const tx=target.x,tz=target.z;
-    for(const i of [-1,1]){
-      stroke(f,x,y+.94,z,yaw,i*1.34,2.74,i===1?c:gold,.43,i===1?0:.047,3.62,i);
+    rising(f,target,c);
+    if(lastMark.get(s)!==s.tick){
+      mark(f,u.hero,target.x,target.y+.72,target.z,yaw,1.22,-.17,1.06,.034);
+      lastMark.set(s,s.tick);
     }
-    f.helix(tx,target.y,tz,.84,3.65,c,white,{dur:.44});
-    f.ring(tx,tz,2.35,c,white,{y:target.y+.085,dur:.36});
+    stroke(f,x,y+1.11,z,yaw,-1.24,3.34,gold,.362,.048,3.62,-1);
   }else if(type==='ult'){
     if(u.hero==='jianchen'){
       stroke(f,x,y+.33,z,e.yaw,.123,3.1,c,.39,.078,4.24);

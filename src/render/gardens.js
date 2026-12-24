@@ -63,6 +63,7 @@ function plant(seed, flower) {
 // course. The same few shapes are turned, sunk and scaled at varying heights.
 function shale() {
   const g=new T.IcosahedronGeometry(1,1);
+  g.userData.shale=true;
   const p=g.attributes.position, col=[], c=new T.Color();
   const moss = new T.Color(0x547b44), quartz = new T.Color(0x8d9293);
   for(let i=0;i<p.count;i++){

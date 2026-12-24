@@ -22,8 +22,27 @@ export class Overlay {
     HS.sort((a, b) => b.y - a.y); const W = 112 * zs, H = 10 * zs, top = settings.names ? 31 * zs : 15 * zs; for (let i = 1; i < HS.length; i++) for (let j = 0; j < i; j++) if (Math.abs(HS[i].x - HS[j].x) < W * 1.12 && HS[i].y > HS[j].y - top - 8 * zs && HS[i].y < HS[j].y + top) HS[i].y = HS[j].y - top - 8 * zs; HS.sort((a, b) => a.own - b.own);
     for (const { u, L, ally, x: ox, y: oy, own } of HS) {
       const X = px(ox - W / 2 + 10 * zs), Y = px(oy - H), sh = u.buffs.reduce((a, b) => a + (b.shield > 0 ? b.shield : 0), 0), tot = Math.max(u.maxHp, u.hp + sh), HH = H + (u.maxMp ? 5 * zs : 0), me = u === m.me, q = 20 * zs; g.fillStyle = BK; this.plate(g,X - q - 2,Y - 2,W + q + 4,HH + 4,3);
-      if (own) { g.strokeStyle = '#ffe4a5'; g.lineWidth = 1.25; g.stroke(); }
-      else if (u === m.target && m.t < m.targetT + 4) { g.strokeStyle = ally ? ALLY[0] : FOE[0]; g.lineWidth = 1; g.stroke(); }
+      const selected=u===m.target&&m.t<m.targetT+4;
+      if(own||selected){
+        const tint=own?(u.hp<u.maxHp*.32?'#ff9e6c':'#ffe4a5'):ally?ALLY[0]:FOE[0];
+        g.strokeStyle=tint;g.lineWidth=1.3;g.stroke();
+        // A physical marker remains legible even if names are disabled or
+        // the hero is silenced. Its silhouette differs for self and target.
+        const left=X+W+3*zs,middle=Y+HH*.5;
+        g.beginPath();
+        if(own){
+          g.moveTo(left,middle-7*zs);
+          g.lineTo(left+8*zs,middle);
+          g.lineTo(left,middle+7*zs);
+          g.lineTo(left+2.5*zs,middle);
+        }else{
+          g.moveTo(left+8*zs,middle-7*zs);
+          g.lineTo(left,middle);
+          g.lineTo(left+8*zs,middle+7*zs);
+          g.lineTo(left+6*zs,middle);
+        }
+        g.closePath();g.strokeStyle='#051327';g.lineWidth=2;g.stroke();g.fillStyle=tint;g.fill();
+      }
       const c = me ? OWN : ally ? ALLY : FOE; g.fillStyle = '#f4ead8'; g.fillRect(X, Y, W * L * (u.maxHp / tot), H); const gr = g.createLinearGradient(0, Y, 0, Y + H); gr.addColorStop(0, c[0]); gr.addColorStop(.36, c[1]); gr.addColorStop(1, c[2]); g.fillStyle = gr; g.fillRect(X, Y, (W * u.hp) / tot, H); if (sh > 0) { g.fillStyle = '#e6eef4'; g.fillRect(X + (W * u.hp) / tot, Y, (W * sh) / tot, H); } g.fillStyle = 'rgba(4,9,13,.55)'; for (let h = 1000; h < tot; h += 1000) g.fillRect(px(X + (W * h) / tot), Y, 1, H * 0.6);
       if (u.maxMp) { g.fillStyle = '#4a8fd0'; g.fillRect(X, Y + H + 1.5, (W * u.mp) / u.maxMp, 3 * zs); } const R = 12 * zs, cx = X - q/2 - 2, cy = Y + HH/2;
       g.fillStyle = '#061825'; g.strokeStyle = own ? '#ffde94' : c[1]; g.lineWidth = Math.max(1,zs * 1.5);

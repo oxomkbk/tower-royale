@@ -13,11 +13,13 @@ const tint=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 
 function material(halo,noise){
   return new T.ShaderMaterial({
-    defines:halo?{AURA:1}:{}, uniforms:{time:shared.time,light:shared.lampPower,grain:{value:noise}},
+    defines:halo?{AURA:1}:{}, uniforms:{time:shared.time,light:shared.lampPower,grain:{value:noise},focus:{value:shared.occ.value[0]}},
     transparent:halo,depthWrite:!halo,side:T.DoubleSide,
     blending:halo?T.AdditiveBlending:T.NormalBlending,
     vertexShader:/* glsl */`
       uniform float time;
+      uniform vec4 focus;
+      attribute vec2 shoal;
       attribute vec3 pigment;
       attribute vec4 motion;
       varying vec3 col;
@@ -28,6 +30,13 @@ function material(halo,noise){
         col=pigment; st=uv; kind=motion.x;
         phase=motion.y;
         float t=phase+time;
+        // A passing carp should not fill the over-the-shoulder camera.
+        // Move the entire lantern (including its light) from one anchor.
+        // Distance to the player keeps the lift stable while turning.
+        if(kind!=0.&&kind<3.5&&focus.w>0.){
+          float closeUp=1.-smoothstep(9.,14.,length(focus.xyz-cameraPosition));
+          p.y+=3.15*closeUp*(1.-smoothstep(6.6,13.5,distance(shoal,focus.xz)));
+        }
         float fade=1.-smoothstep(35.,62.,length(p-cameraPosition));
         #ifdef AURA
           vec4 q=modelViewMatrix*vec4(p,1.);
@@ -104,8 +113,9 @@ function material(halo,noise){
 }
 
 function geometry(){
-  const pos=[],color=[],uv=[],motion=[],idx=[];
-  function vertex(x,y,z,c,u,v,k,seed,flex=0,size=0){
+  const pos=[],color=[],uv=[],motion=[],shoal=[],idx=[];
+  function vertex(x,y,z,c,u,v,k,seed,flex=0,size=0,anchorX=0,anchorZ=0){
+    shoal.push(anchorX,anchorZ);
     color.push(...c);uv.push(u,v);motion.push(k,seed,flex,size);
     return pos.push(x,y,z)/3-1;
   }
@@ -113,10 +123,11 @@ function geometry(){
   function mesh(mat,halo){
     if(!idx.length)return;
     const g=new T.BufferGeometry();
-    for(const [name,v,size] of [['position',pos,3],['pigment',color,3],['uv',uv,2],['motion',motion,4]])
+    for(const [name,v,size] of [['position',pos,3],['pigment',color,3],['uv',uv,2],['motion',motion,4],['shoal',shoal,2]])
       g.setAttribute(name,new T.Float32BufferAttribute(v,size));
     g.setIndex(idx);
     g.computeBoundingBox();g.boundingBox.expandByScalar(halo?3.4:1.35);
+    g.boundingBox.max.y+=3.15;
     g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere());
     const m=new T.Mesh(g,mat);m.renderOrder=halo?7:0;
     return m;
@@ -133,16 +144,16 @@ export function lumina(noise){
     if(!cells.has(k))cells.set(k,[geometry(),geometry()]);
     return cells.get(k);
   }
-  function aura(x,y,z,c,size,seed){
+  function aura(x,y,z,c,size,seed,carpLight=false){
     const h=cell(x,z)[1];
-    const emit=(u,v)=>h.vertex(x,y,z,c,u,v,0,seed,size);
+    const emit=(u,v)=>h.vertex(x,y,z,c,u,v,carpLight?-1:0,seed,size,0,x,z);
     h.quad(emit(-1,-1),emit(1,-1),emit(-1,1),emit(1,1));
   }
   function carp(x,y,z,yaw,size,silk){
     const a=Math.cos(yaw),b=Math.sin(yaw),seed=rng.n()*TAU;
     const g=cell(x,z)[0];
     const point=(u,v,w,c,s,t,k=1)=>g.vertex(x+size*(a*u-b*w),y+v*size,z+size*(a*w+b*u),
-      c,s,t,k,seed,Math.max(0,-u*.632),size);
+      c,s,t,k,seed,Math.max(0,-u*.632),size,x,z);
     const rings=16, sides=16;
     for(let i=0;i<=rings;i++){
       const t=i/rings,u=1.98*t-.953;
@@ -193,7 +204,7 @@ export function lumina(noise){
       for(const [a,b] of [[-1,0],[0,1],[1,0],[0,-1]])point(u+a*w,.124+s*.32+b*w,.06+b*w,fire,0,0,3);
       g.quad(c+1,c+2,c+4,c+3);
     }
-    aura(x,y,z,silk,2.846*size,seed);
+    aura(x,y,z,silk,2.846*size,seed,true);
   }
 
   function lotus(x,z,r,rose){

@@ -3,12 +3,35 @@
 import {findPath,lineClear} from '../sim/nav.js';
 import {goal} from './trials.js';
 import {nearestPrey} from './hunt.js';
+import {descend} from './angles.js';
+import {canReply,canPursue} from './exchange.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const face=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 
+const taps=['dash','jump','ult','hook','use','heal','arts','attack'];
+export function bufferTaps(s,queue,pending){
+  for(const k of taps)if(queue.has(k))pending[k]=s.time+.27;
+}
+
+export function takeTap(s,pending,k){
+  const u=s.me;
+  if(pending[k]>=s.time&&!u.hook&&!u.dash&&!u.stun&&!u.diving&&!u.flow&&
+     (k!=='arts'||u.artsCD<=1/60||u.linkTime>0&&!u.air&&u.stamina>=12)&&
+     (k==='dash'?u.dashCD<=1/60&&u.stamina>=22:u.windup<=0&&u.casting<=1/60)&&
+     (k!=='attack'||u.attackCD<=1/60||canReply(s,u,u.yaw)||
+       u.attackCD<=.13&&canPursue(s,u,u.openTarget,u.yaw))){
+    delete pending[k];return true;
+  }
+  return false;
+}
+
 export class AutoPilot {
-  constructor(sim,lock){
-    this.s=sim;this.enemy=lock;
+  constructor(sim,lock,prior){
+    const m=sim.me;
+    this.s=sim;this.enemy=m.followTarget||m.cutTarget||lock;
+    this.preferred=this.enemy;
+    this.prior=prior;
+    this.settle=sim.time+.095;
     this.route=[];this.refresh=0;this.check=0;this.sparAt=0;
     this.rest=false;this.command={};
   }
@@ -23,13 +46,15 @@ export class AutoPilot {
     let threat=null,score=Infinity;
     for(const v of s.beasts){
       if(v.dead)continue;
-      const d=dist(v,m);
-      if((v.cast||v.mode==='chase'||v===this.enemy&&d<12)&&d<score){threat=v;score=d}
+      const d=dist(v,m),locked=v===this.enemy;
+      const cost=d-(locked?2.6:0)-(v.cast?1.6:0);
+      if((v.cast||v.mode==='chase'||locked&&d<12)&&cost<score){threat=v;score=cost}
     }
     return threat||goal(s);
   }
   walk(m,to,key){
     const s=this.s,d=dist(m,to);
+    if(descend(s,m,to,key))return;
     const high=to.y>m.y+2.2&&!m.air;
     const deck=high&&s.peaks.find(p=>dist(to,p)<p.r&&Math.abs(to.y-p.y)<1.5);
     if(deck&&d<22){
@@ -42,7 +67,11 @@ export class AutoPilot {
       }
       const aim=s.hookPoint(m,yaw);
       if(aim?.peak&&dist(aim,deck)<.1){
-        key.yaw=yaw;key.hook=!m.hookCD;return;
+        key.yaw=yaw;key.hook=!m.hookCD;
+        if(!key.hook && dist(m,deck)>deck.r+1.4){
+          key.dx=Math.sin(yaw);key.dz=Math.cos(yaw);
+        }
+        return;
       }
     }
     if(this.destination!==to||s.time>=this.refresh||!this.route.length){
@@ -68,9 +97,46 @@ export class AutoPilot {
       if(aim&&!aim.peak&&dist(aim,p)<dist(m,p)-7&&s.clear(m,aim))key.hook=true;
     }
   }
-  next(){
+  // A tap buffered just before O keeps its original expiry, direction and
+  // target. Never duplicate it, extend it, or swallow the current animation.
+  pendingAction(){
+    const s=this.s,m=s.me,p=this.prior;
+    if(!p)return null;
+    const v=this.enemy;
+    for(const k of taps){
+      if(!takeTap(s,p.pending,k))continue;
+      const a={dx:p.dx,dz:p.dz,yaw:p.yaw,pitch:p.pitch,[k]:true,
+        aim:k==='attack'&&p.aim,locked:!!v&&!v.dead,target:v&&!v.dead?v:null};
+      if(a.target && k==='attack' && !a.aim)a.yaw=face(m,v);
+      return a;
+    }
+    if(taps.some(k=>p.pending[k]>=s.time)){
+      return {dx:p.dx,dz:p.dz,yaw:m.yaw,pitch:m.pitch,aim:m.aim,guard:m.guard,
+        locked:true,glide:m.glide,sprint:m.sprinting,target:v&&!v.dead?v:null};
+    }
+    this.prior=null;
+    return null;
+  }
+  next(view){
+    const buffered=this.pendingAction();
+    if(buffered)return buffered;
+    const s=this.s,m=s.me;
+    const a=this.decide(view);
+    if(s.time<this.settle && !m.hook && !m.diving && !m.dash && !m.stun &&
+       !a.attack&&!a.ult&&!a.arts&&!a.dash&&!a.hook&&!a.jump&&!a.heal&&(!a.guard||m.guard)){
+      const n=Math.max(6.1,m.speed),blend=Math.min(1,Math.max(0,(this.settle-s.time)/.095));
+      return {...a,dx:a.dx*(1-blend)+blend*m.runX/n,dz:a.dz*(1-blend)+blend*m.runZ/n,
+        locked:true,yaw:m.yaw,pitch:m.pitch,guard:m.guard,aim:m.aim,sprint:m.sprinting,glide:m.glide||a.glide};
+    }
+    return a;
+  }
+  decide(view){
     const s=this.s,m=s.me,w=s.winds;
-    if(!s.free)return s.bot.survive();
+    if(!s.free){
+      const key=s.bot.survive(this.preferred,view);
+      this.preferred=null;
+      return key;
+    }
     const key=this.command;
     key.dx=key.dz=0;key.yaw=m.yaw;
     key.sprint=key.guide=key.use=key.jump=key.glide=key.heal=key.hook=key.spar=false;
@@ -91,9 +157,20 @@ export class AutoPilot {
     if(m.hook||m.stun||m.dash||m.diving)return key;
     if(!to){
       if(!s.souls||nearestPrey(s)||!w.complete)key.guide=true;
-      else if(!this.sparAt)this.sparAt=s.time+3;
+      else if(!this.sparAt){
+        this.sparAt=s.time+3;
+        this.reposition=face(m,s.altar)+(dist(m,s.altar)>10?.31:1.26);
+      }
       else if(s.time>=this.sparAt&&!m.air&&m.hp>=m.maxHp*.88){
         key.spar=true;this.sparAt=s.time+5;
+      }
+      // Recover on the way to a new viewing angle for the next spar.
+      if(this.sparAt && !key.spar && !m.air){
+        key.heal=m.hp<m.maxHp*.56 && m.flasks>0 && !m.healCD;
+        const yaw=this.reposition??m.yaw;
+        if(lineClear(m.x,m.z,m.x+Math.sin(yaw)*2,m.z+Math.cos(yaw)*2)){
+          key.dx=Math.sin(yaw)*.45;key.dz=Math.cos(yaw)*.45;key.yaw=yaw;
+        }
       }
       return key;
     }

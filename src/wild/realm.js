@@ -5,6 +5,8 @@ import { storm, sparks } from './realm-light.js';
 import { FallenPetals } from './realm-wind.js';
 import { lotusVeils } from './lotus-veils.js';
 import {rockCutaways} from './cutaway.js';
+import {Standards} from './standards.js';
+import {riverSilk} from './river-silk.js';
 
 export const PERCHES = [
   { x: -25, z:   5, y: 5.35, r: 3.4 },
@@ -33,9 +35,14 @@ export class Realm {
     this.petals = new FallenPetals(this.clock,sim.floor);
     this.veils = lotusVeils(this.clock,PERCHES,this.petals);
     this.root.add(this.petals.mesh,this.veils);
+    if(this.world?.noise){
+      this.silk=riverSilk(this.clock,this.world.noise,sim.floor);
+      this.root.add(this.silk);
+    }
     this.wall = storm(this.clock);
     this.root.add(this.wall);
     this.shoulder=new T.Vector3();
+    this.standards=new Standards(this,stage.vfx);
     this.restoreRocks=rockCutaways(stage.world?.foliage?.group,this.shoulder);
     this.surface = material(this.shoulder);
     this.matrix = new T.Matrix4();
@@ -83,9 +90,6 @@ export class Realm {
     }
     this.batches = Object.values(this.instances);
   }
-  event(e) {
-    this.petals.event(e,this.sim.me);
-  }
   frame(dt) {
     const { zone, me, loot } = this.sim;
     const t = this.clock.value += dt;
@@ -102,6 +106,8 @@ export class Realm {
     this.shoulder.set(me.x,me.y+1.06,me.z);
     this.petals.frame(dt,eye,me,this.world?.theme,t);
     const sky=this.world?.themeKey;
+    this.silk?.userData.update(sky,me.combat,dt);
+    this.standards.frame(sky);
     this.veils.material.uniforms.dye.value.set(sky==='sakura'?0xb72b53:sky==='sunset'?0xa62f22:0x234890);
     const front = this.direction.set(0,0,-1).applyQuaternion(this.cam.quaternion);
     for (const drop of loot) {
@@ -136,7 +142,9 @@ export class Realm {
     this.surface.dispose();
     this.wall.material.dispose();
     this.petals.mesh.material.dispose();
+    this.standards.mesh.material.dispose();
     this.veils.material.dispose();
+    this.silk?.material.dispose();
     this.models.glints.material.dispose();
     this.root.clear();
   }

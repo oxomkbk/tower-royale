@@ -1,4 +1,4 @@
-/** Close-up outfits for the four playable adventurers.
+/** Close-up outfits for the six adventurers.
  * One extra skinned draw per nearby character. The main costume, its floating
  * weapons and the embroidery all follow the same animated body. The two
  * trailing silks have their own bones so the hero and ghost rigs stay intact.
@@ -12,6 +12,40 @@ const clamp=T.MathUtils.clamp;
 // Re-cutting the same few thousand vertices on each character switch would
 // stall the first frame. Only the unanimated tailoring data is reusable.
 const patterns=new WeakMap();
+
+// Colour belongs to an individual combatant, never to the cached avatar.
+// Use a non-repeating turn through the colour wheel so neighbouring spawns
+// and repeated six-hero lineups cannot share the same livery.
+function livery(m,style,id){
+  const rival=id>0;
+  const hue=(id*.381966+.022)%1;
+  const dye=rival?new T.Color().setHSL(hue,.81,.53):new T.Color(style.fill);
+  const trim=new T.Color(style.trim);
+  if(rival)trim.lerp(new T.Color().setHSL((hue+.084)%1,.82,.78),.72);
+  m.u.trim.value.copy(trim);
+  m.u.rim.value.lerp(new T.Color(style.ice),.39);
+  if(rival)m.u.rim.value.lerp(dye,.31);
+  // Dye the cloth while preserving the metal trim, white stitching,
+  // gem emission, hit highlights and the underlying patterned normals.
+  const gear=m.mats.gear,patch=gear.onBeforeCompile,program=gear.customProgramCacheKey();
+  const pigment=new T.Vector4(dye.r,dye.g,dye.b,rival?.71:.073);
+  gear.customProgramCacheKey=()=>program+'-wild-silk';
+  gear.onBeforeCompile=(shader,renderer)=>{
+    patch.call(gear,shader,renderer);
+    shader.uniforms.uSilkDye={value:pigment};
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <common>','#include <common>\nuniform vec4 uSilkDye;')
+      .replace('#include <color_fragment>',`#include <color_fragment>
+        {
+          vec3 thread=diffuseColor.rgb;
+          float value=max(thread.r,max(thread.g,thread.b));
+          float blend=(1.-smoothstep(.35,.71,vFab.y))*(1.-smoothstep(.44,.93,value));
+          blend*=1.-smoothstep(.21,.7,vFab.w);
+          vec3 dyed=(.086+uSilkDye.rgb)*(value+.023);
+          diffuseColor.rgb=mix(thread,dyed,blend*uSilkDye.a);
+        }`);
+  };
+}
 
 // Let the floating scabbards lag a turn by a fraction of a second. The
 // points keep separate channels at rest, streamline during a sprint, then
@@ -57,7 +91,7 @@ export class Regalia {
       patterns.set(m.a,pattern);
     }
     this.patterns.add(pattern);
-    const {geometry,chains}=pattern;
+    const {geometry,chains,outline}=pattern;
     const bones=m.skel.bones.slice(), inverse=m.skel.boneInverses.slice(), separate=[];
     for(const chain of chains)for(const p of chain.pts.slice(0,-1)){
       const bone=new T.Bone();
@@ -73,11 +107,10 @@ export class Regalia {
     mesh.bind(skin,new T.Matrix4());
     mesh.frustumCulled=false;mesh.receiveShadow=true;
     m.body.add(mesh);
-    this.worn.set(a,{mesh,skin,silk,angle:a.dir,sway:0,run:0,open:0});
+    this.worn.set(a,{mesh,skin,silk,geometry,outline,angle:a.dir,sway:0,run:0,open:0,elapsed:0});
     // Hero materials are per-instance. Keep eyes, fabric and face readable
     // under the moonlit sky, without mutating the cached avatar or its atlas.
-    m.u.trim.value.set(style.trim);
-    m.u.rim.value.lerp(new T.Color(style.ice),.39);
+    livery(m,style,a.u.id||0);
     m.mats.face.emissive.setRGB(.049,.026,.016);
     m.mats.body.emissive.setRGB(.033,.018,.012);
     m.mats.hair.emissive.copy(new T.Color(m.P.hair2)).multiplyScalar(.092);
@@ -86,12 +119,17 @@ export class Regalia {
     const current=this.worn.get(a);
     if(!current)return;
     const {mesh,silk}=current, {m,u}=a;
-    mesh.visible=d<19 && m.u.dis.value<1;
-    if(!mesh.visible){silk.cold=true;return}
+    mesh.visible=d<(mesh.visible?24:22)&&m.u.dis.value<1;
+    if(!mesh.visible){silk.cold=true;current.elapsed=0;return}
+    const close=d<(mesh.geometry===current.geometry?11.5:10.4);
+    mesh.geometry=close?current.geometry:current.outline;
     if(m.L.orb==='swords')fan(current,a,dt);
+    current.elapsed+=dt;
+    if(!close&&!silk.cold&&current.elapsed<.035)return;
     const scale=m.group.scale.y*m.body.scale.y;
     const breeze=.69+.044*Math.min(12,u.speed||0)+(u.glide?.51:0);
-    silk.update(dt,scale,m.group.matrixWorld.elements[13],breeze);
+    silk.update(current.elapsed,scale,m.group.matrixWorld.elements[13],breeze);
+    current.elapsed=0;
   }
   remove(a) {
     const slot=this.worn.get(a);
@@ -102,7 +140,10 @@ export class Regalia {
   }
   dispose() {
     for(const a of this.worn.keys())this.remove(a);
-    for(const pattern of this.patterns)pattern.geometry.dispose();
+    for(const pattern of this.patterns){
+      pattern.outline.dispose();
+      pattern.geometry.dispose();
+    }
     this.patterns.clear();
   }
 }

@@ -2,12 +2,16 @@
 import { TOWERS, CAMPS } from '../sim/map.js';
 import { prepare, supply, explore, summon, takeDelivery, damageBoss } from './trials.js';
 import { castArt, finishArts, plunge, crash } from './arts.js';
+import {chargeEdge} from './chime.js';
+import {canReply,canPursue,offerOpening,clash,replyTime,rewardReply} from './exchange.js';
+import {starts as spawns,deploy,fieldSupplies} from './deployment.js';
 import { unleash, resolveVolleys } from './ultimates.js';
 import { resetNav, resolveWalls, solids, clampWalkable } from '../sim/nav.js';
 import { Hunters } from './bots.js';
 import { prepareHunt, wilderness, hurtBeast, cycleRoute, resetAir } from './hunt.js';
 
-import {beginCut,cutStep,dodgeSpeed,startEvade,fallingStar,pursue} from './footwork.js';
+import {beginCut,cutStep,dodgeSpeed,startEvade,fallingStar,pursue,weapon} from './footwork.js';
+import {advanceStep,clearLink,followArt} from './links.js';
 export const STEP = 1 / 60;
 export const dist = (a,b) => Math.hypot(b.x-a.x,b.z-a.z);
 export const clamp = (n,min,max) => Math.max(min,Math.min(max,n));
@@ -21,16 +25,18 @@ export const styles = {
   yueying: ['月影','双刃','闪避冷却缩短 40%'],
   lingxiao: ['凌霄','龙枪','初始生命增加 50'],
   zhuguang: ['逐光','长弓','箭伤提高 25%'],
+  zhenyue: ['镇岳','重锤','振刀成功回复 25 护盾'],
+  leisun: ['雷隼','刃弩','射击间隔缩短 25%'],
 };
-const spawns = [[-20,20],[4,-4],[-42,20],[20,52],[-57,-38],[42,-20],[5,25],
-  [-31,-31],[31,31],[51,-54],[48,57],[-54,54]];
 const roster = ['yueying','lingxiao','zhenyue','zhuguang','jianchen','leisun','yueying','lingxiao','zhuguang','jianchen','zhenyue'];
 const timers = ['stun','attackCD','dashCD','hookCD','healCD','dash','immune','chain','parryCD','guardBreak','regenCD','combat','artsCD','windCD','focusTime'];
 const radii = [99,60,37,20,9,3,0];
 const ends = [0,57,103,145,181,207,225];
-const playerHealth = {novice:420, normal:380, hard:350};
+const playerHealth = {novice:660, normal:580, hard:510};
+const rivalHealth=330;
+const bonusHp=hero=>hero==='lingxiao'?50:0;
 export function playerMaxHp(hero,difficulty='normal'){
-  return (playerHealth[difficulty]||playerHealth.normal)+(hero==='lingxiao'?50:0);
+  return (playerHealth[difficulty]||playerHealth.normal)+bonusHp(hero);
 }
 
 export class Arena {
@@ -53,25 +59,31 @@ export class Arena {
     prepareHunt(this);
     this.me.yaw=Math.PI*.75;
     this.me.energy=free?100:55;
-    if(!free)for(let i=1;i<spawns.length;i++)this.spawn(roster[i-1],...spawns[i]);
+    if(!free)deploy(this,roster);
+    this.entrants=this.units.length;
     this.drop(-16.7,18.75,'armor');
     this.drop(-5.6,10.9,'charge');
     this.drop(-25,24,'edge');
     CAMPS.forEach((c,i)=>this.drop(c.x+1.85,c.z-1.7,kinds[i%4]));
     TOWERS.forEach((t,i)=>this.drop(t.x+Math.sign(-t.x)*3.6,t.z+Math.sign(-t.z)*2.6,kinds[(i+1)%4]));
     perches.forEach((p,i)=>this.drop(p.x+(free&&i===0?1.85:0),p.z,i%2?'charge':'edge',p.y));
+    if(!free)fieldSupplies(this);
     this.initialLoot=this.loot.length;
   }
 
   spawn(hero,x,z,revive=null){
-    const p=clampWalkable(x,z),maxHp=(hero==='lingxiao'?270:220);
+    const p=clampWalkable(x,z),maxHp=rivalHealth+bonusHp(hero);
     const u={id:this.units.length,hero,skin:0,...p,y:this.floor(p.x,p.z),yaw:Math.atan2(-x,-z),pitch:0,
       maxHp,hp:maxHp,armor:0,edge:0,energy:20,flasks:2,kills:0,damage:0,looted:0,
       dead:false,deadTime:0,guard:false,guardTime:0,stamina:100,speed:0,vy:0,air:false,glide:false,
       hook:null,combo:0,windup:0,sprinting:false,aim:false,knockX:0,knockZ:0,
       runX:0,runZ:0,locked:false,stepIn:0,beat:0,extraJump:false,
       cutTarget:null,followTarget:null,counter:false,evadedId:null,followTime:0,vault:0,
-      brace:0,braceCD:0,recovering:false,casting:0};
+      riposteTime:0,riposteTarget:null,replyCut:null,lastClash:null,
+      openTime:0,opened:-1,openTarget:null,pursuitCut:null,
+      flow:null,linkOrigin:null,linkTarget:null,linkTime:0,linkChain:0,bridge:null,lastSide:0,artHeld:false,
+      resonantUntil:0,linkTuned:false,
+      brace:0,braceCD:0,recovering:false,casting:0,notes:0,noteEnd:0,noteTick:-1,ringReady:0};
     for(const k of timers)u[k]=0;
     if(revive){
       const {id,maxHp,armor,flasks,damage,looted,kills,edge}=revive;
@@ -107,6 +119,8 @@ export class Arena {
   emit(type,u,extras={}){
     if(type==='hit'&&extras.combo&&u.counter)extras.counter=true;
     this.send({type,u,x:u.x,y:u.y,z:u.z,...extras});
+    if(type==='parry'||type==='perfect')chargeEdge(this,u,extras.target,true);
+    if(type==='hit'&&extras.combo)chargeEdge(this,u,extras.target);
   }
   get alive(){let n=0;for(const u of this.units)if(!u.dead)n++;return n}
   get targets(){
@@ -187,6 +201,7 @@ export class Arena {
     this.emit('hook',u,{to:p});
   }
   move(u,a,dt){
+    if(u.flow&&advanceStep(this,u,dt))return;
     let dx=a.dx||0,dz=a.dz||0;
     const len=Math.hypot(dx,dz),w=this.winds;
     u.sprinting=!!(len&&a.sprint&&!u.aim&&!u.guard&&u.stamina>1&&!u.stun&&!u.glide&&!u.dash&&!u.diving&&!u.hook&&!u.beat);
@@ -209,8 +224,9 @@ export class Arena {
     // Accelerate into a stride in about 0.1 s. Side steps can steer a cut
     // while its measured forward impulse stops short of the target.
     const blend=1-Math.exp(-(u.stun?50:sailing?23:!len?32:u.air?12:21)*dt);
-    const drive=u.casting?.3:u.beat>0&&!u.aim?.48:1;
-    if(u.beat&&a.locked&&a.target&&!a.target.dead&&dist(u,a.target)<(a.target.boss?3.24:2.32)){
+    const pace=weapon(u.hero).pace;
+    const drive=u.casting?pace*.73:u.beat>0&&!u.aim?pace*(u.windup&&u.combo>=3?.78:1):1;
+    if(u.beat&&a.locked&&a.target&&!a.target.dead&&dist(u,a.target)<(a.target.boss?3.24:u.hero==='lingxiao'?2.68:2.12)){
       const toward=face(u,a.target),x=Math.sin(toward),z=Math.cos(toward);
       const forward=Math.max(0,dx*x+dz*z);
       dx-=forward*x;dz-=forward*z;
@@ -252,14 +268,23 @@ export class Arena {
   gain(u,n){u.energy=Math.min(100,u.energy+n*(u.hero==='jianchen'?1.4:1))}
   strike(u){
     const heavy=u.combo>=3;
-    let hit=null;
+    const kit=weapon(u.hero),reach=kit.reach[u.combo-1],damage=kit.damage[u.combo-1];
+    const cone=u.hero==='lingxiao'?.44:u.hero==='zhenyue'?.15:.27;
+    let hit=null,contact=false;
     for(const v of this.targets){
-      if(v===u||v.dead||Math.abs(u.y-v.y)>2.2||dist(u,v)>(v.boss?4.85:heavy?3.95:3.45)||ahead(u,v,u.slashYaw)<(heavy?-.13:.27)||!this.clear(u,v))continue;
+      if(v===u||v.dead||Math.abs(u.y-v.y)>2.2||dist(u,v)>(v.boss?4.85:reach)||ahead(u,v,u.slashYaw)<(heavy?-.13:cone)||!this.clear(u,v))continue;
       const hp=v.hp+v.armor;
-      this.hurt(u,v,[0,25,29,42,61][u.combo],heavy,false,u.combo);
+      contact=true;
+      this.hurt(u,v,damage,heavy,false,u.combo);
       if(v.hp+v.armor<hp&&!v.guard)hit=v;
       if(u.stun)break;
     }
+    if(!contact){
+      offerOpening(this,u,u.cutTarget);
+      clash(this,u,u.cutTarget,'miss',u.combo);
+      this.emit('cutAir',u,{combo:u.combo,yaw:u.slashYaw});
+    }
+    u.replyCut=u.pursuitCut=null;
     u.cutTarget=null;u.stepIn=0;
     if(u.combo===4&&!u.stun&&!u.air){
       u.air=true;u.vy=5.4;
@@ -270,14 +295,14 @@ export class Arena {
       }
     }
   }
-  shoot(u){
-    const cp=Math.cos(u.pitch),dx=Math.sin(u.yaw)*cp,dz=Math.cos(u.yaw)*cp,dy=Math.sin(u.pitch);
+  shoot(u,yaw=u.yaw,pitch=u.pitch,fan=null){
+    const cp=Math.cos(pitch),dx=Math.sin(yaw)*cp,dz=Math.cos(yaw)*cp,dy=Math.sin(pitch);
     const x=u.x,y=u.y+1.24,z=u.z;
     let range=0;
     while(range<47&&!this.solid(x+dx*range,y+dy*range,z+dz*range))range+=.38;
     const to={x:x+range*dx,y:y+range*dy,z:z+range*dz};
-    this.arrows.push({u,x,y,z,dx,dy,dz,range});
-    this.emit('shot',u,{x,y,z,to,duration:range/52});
+    this.arrows.push({u,x,y,z,dx,dy,dz,range,fan});
+    if(!fan||yaw===u.yaw)this.emit('shot',u,{x,y,z,to,duration:range/52});
   }
   fly(dt){
     for(let i=this.arrows.length-1;i>=0;i--){
@@ -290,9 +315,12 @@ export class Arena {
         if(q<=t&&(x-q*a.dx)**2+(z-q*a.dz)**2<(v.boss?1.75:v.size??.62)**2&&Math.abs(y-q*a.dy)<(v.boss?1.68:1.02)){hit=v;t=q}
       }
       a.x+=t*a.dx;a.y+=t*a.dy;a.z+=t*a.dz;a.range-=t;
-      if(hit){
+      if(hit&&!a.fan?.has(hit)){
+        a.fan?.add(hit);
         const head=a.y>hit.y+(hit.boss?2.76:1.63);
-        this.hurt(a.u,hit,(a.u.hero==='zhuguang'?30:24)*(head?1.6:1),head,true);
+        const before=hit.hp+(hit.armor||0);
+        this.hurt(a.u,hit,(a.fan?36:a.u.hero==='zhuguang'?30:a.u.hero==='leisun'?21:24)*(head?1.6:1),head,true,0,a.u,1,a.fan?null:'shot');
+        if(!a.fan&&hit.hp+(hit.armor||0)<before)chargeEdge(this,a.u,hit);
       }
       if(hit||a.range<.001)this.arrows.splice(i,1);
     }
@@ -305,7 +333,9 @@ export class Arena {
       while(hits.length&&this.time-hits[0].time>1)hits.shift();
       let burst=amount;
       for(const hit of hits)burst+=hit.amount;
-      if(hits.length&&burst>=m.maxHp*.25){
+      // More HP must not delay the escape window when several rivals
+      // attack together. One isolated hit never grants burst protection.
+      if(hits.length&&burst>=Math.min(100,m.maxHp*.25)){
         m.brace=1.25;m.braceCD=9;
         if(!m.guardBreak)m.stun=0;
         hits.length=0;
@@ -319,9 +349,11 @@ export class Arena {
     m.recovering=!m.dead&&!m.combat&&m.hp<cap&&(!this.boss||this.boss.dead);
     if(m.recovering)m.hp=Math.min(cap,m.hp+m.maxHp*(this.free?.09:.04)*dt);
   }
-  hurt(u,v,amount,heavy=false,arrow=false,combo=0,origin=u,charge=1){
+  hurt(u,v,amount,heavy=false,arrow=false,combo=0,origin=u,charge=1,source=null){
     if(v.dead)return;
+    const weaponHit=combo||source==='shot';
     if(u&&v.immune>0){
+      if(weaponHit)clash(this,u,v,'dodge',combo);
       if(v.dash>.04&&!v.shadowStep&&!v.evaded){
         v.evaded=true;v.evadedId=u.id;v.focusTime=2.4;v.artsCD=ramp(v.artsCD,2.5);this.gain(v,22);
         this.emit('perfect',v,{target:u});
@@ -329,17 +361,37 @@ export class Arena {
       return;
     }
     if(u?.focusTime>0){amount*=1.55;u.focusTime=0;heavy=true}
-    if(v.boss)return damageBoss(this,u,v,amount,heavy,arrow,combo,charge);
-    if(v.beast)return hurtBeast(this,u,v,amount,heavy,arrow,combo,charge);
-    if(u&&v.guard&&ahead(v,origin)>.12&&v.stamina>0){
+    const blocked=u&&v.guard&&ahead(v,origin)>.12&&v.stamina>0;
+    const riposte=!!combo&&!blocked&&u.replyCut===v;
+    const pursuit=!!combo&&!blocked&&u.pursuitCut===v;
+    if(pursuit){
+      this.gain(u,10);
+      u.artsCD=ramp(u.artsCD,.65);
+    }
+    const weave=!blocked&&source?.weave===v;
+    if(weave){source.weave=null;source.connected=v}
+    if(riposte){
+      heavy=true;amount+=10;
+      rewardReply(this,u,v);
+    }
+    if(weaponHit&&!blocked)clash(this,u,v,'hit',combo);
+    const volley=!!source?.volley,projectile=source==='shot';
+    if(v.boss)return damageBoss(this,u,v,amount,heavy,arrow,combo,charge,{riposte,weave,volley,projectile});
+    if(v.beast)return hurtBeast(this,u,v,amount,heavy,arrow,combo,charge,{riposte,weave,volley,projectile});
+    if(blocked){
       if(v.guardTime<=.29&&v.parryCD<=0){
         v.parryCD=1.35;this.gain(v,28);
+        if(v.hero==='zhenyue')v.armor=Math.min(100,v.armor+25);
         if(!arrow){u.stun=.78;u.windup=0;u.guard=false;u.knockX=Math.sin(v.yaw)*10;u.knockZ=Math.cos(v.yaw)*10}
-        this.emit('parry',v,{target:u});return;
+        if(weaponHit)clash(this,u,v,'parry',combo);
+        if(!arrow&&!u.dead){v.riposteTime=replyTime;v.riposteTarget=u}
+        this.emit('parry',v,{target:u,arrow});return;
       }
+      if(weaponHit)clash(this,u,v,'guard',combo);
       this.spend(v,heavy?33:17);amount*=.21;
       if(!v.stamina){v.guardBreak=1.35;v.stun=.42}
-      this.emit('guard',v,{target:u});
+      if(combo>=3)offerOpening(this,u,v);
+      this.emit('guard',v,{target:u,heavy,combo,arrow});
     }
     if(u){
       amount=Math.round(amount*(1+u.edge*.12));
@@ -350,21 +402,23 @@ export class Arena {
       v.combat=!this.free&&v===this.me?5:4;
       u.combat=!this.free&&u===this.me?5:4;
       if(!arrow&&!v.guard&&!v.brace){
-        const a=face(u,v),power=combo===3?6:combo&&u.counter?8:heavy?15:combo===2?4:3;
+        const a=face(u,v),power=riposte?(u.hero==='zhenyue'?18:8):combo===3?6:combo&&u.counter?8:heavy?15:combo===2?4:3;
         v.knockX=Math.sin(a)*power;v.knockZ=Math.cos(a)*power;
-        if(heavy){v.stun=combo===4?.5:.32;v.windup=v.stepIn=v.followTime=0;v.cutTarget=null}
+        if(heavy){v.stun=Math.max(v.stun,combo===4?.5:.32);v.windup=v.stepIn=v.followTime=0;v.cutTarget=v.replyCut=v.pursuitCut=null}
         if(combo===4&&!v.hook){v.air=true;v.vy=7.4}
       }
-      this.emit('hit',u,{target:v,x:v.x,y:v.y+1.16,z:v.z,damage:amount,heavy,arrow,combo});
+      this.emit('hit',u,{target:v,x:v.x,y:v.y+1.16,z:v.z,damage:amount,heavy,arrow,combo,riposte,weave,pursuit,
+        blocked:!!blocked,armored:absorb>0,broke:absorb>0&&!v.armor,projectile,volley});
     }else{
       v.hp-=amount;
       if(v===this.me)v.combat=5;
     }
     if(v.hp<=0){
       v.hp=0;v.dead=true;v.guard=false;v.hook=null;v.glide=false;
+      v.flow=null;clearLink(v);
       if(u&&!u.boss&&!u.beast){
         u.kills++;
-        if(!u.dead)u.hp=Math.min(u.hp+(u===this.me?Math.round(u.maxHp*.18):38),u.maxHp);
+        if(!u.dead)u.hp=Math.min(u.hp+Math.round(u.maxHp*(u===this.me?.18:.15)),u.maxHp);
       }
       if(!this.free)this.drop(v.x,v.z,kinds[v.id%4],v.y);
       this.emit('death',v,{killer:u});
@@ -376,7 +430,20 @@ export class Arena {
   }
   act(u,a,dt){
     if(u.dead){u.deadTime+=dt;return}
+    const tapped=a.arts&&!u.artHeld;
+    u.artHeld=!!a.arts;
+    if(u.notes&&this.time>=u.noteEnd)u.notes=0;
+    if(u.openTime){
+      u.openTime=u.openTarget.dead||u.stun?0:ramp(u.openTime,dt);
+      if(!u.openTime)u.openTarget=null;
+    }
+    if(u.riposteTime){
+      u.riposteTime=u.riposteTarget.dead?0:ramp(u.riposteTime,dt);
+      if(!u.riposteTime)u.riposteTarget=null;
+    }
+    if(u.linkTime>0&&(u.linkTime=ramp(u.linkTime,dt))===0)clearLink(u);
     for(const k of timers)u[k]=ramp(u[k],dt);
+    if(u.bridge&&(!u.chain||u.stun||u.bridge.dead)){u.chain=0;u.bridge=null}
     if(!u.regenCD&&!u.guard)u.stamina=Math.min(100,u.stamina+26*dt);
     if(u===this.me){u.brace=ramp(u.brace,dt);u.braceCD=ramp(u.braceCD,dt)}
     if(!u.combat&&this.free&&(!this.boss||this.boss.dead)){
@@ -389,7 +456,7 @@ export class Arena {
     u.locked=!!a.locked||u.beat>0;
     if(u.followTime)u.followTime=u.air?ramp(u.followTime,dt):0;
     if(!u.followTime)u.followTarget=null;
-    if(!u.hook&&!u.dash&&!u.diving&&!u.stun){
+    if(!u.hook&&!u.dash&&!u.diving&&!u.stun&&!u.flow){
       // An intentional evade can abandon a windup before damage is dealt.
       if(a.dash&&u.stamina>=22&&!u.dashCD){
         startEvade(this,u,a,yaw);
@@ -398,8 +465,10 @@ export class Arena {
       }
     }
     if(u.windup>0&&(u.windup-=dt)<=0){u.windup=0;this.strike(u)}
-    const ready=!u.stun&&!u.hook&&!u.windup&&!u.dash&&!u.diving&&!u.casting;
-    u.guard=!!(ready&&a.guard&&!u.guardBreak&&u.stamina>1);
+    const ready=!u.stun&&!u.hook&&!u.windup&&!u.dash&&!u.diving&&!u.casting&&!u.flow;
+    const reply=ready&&a.attack&&!a.aim&&canReply(this,u,yaw);
+    const pursue=ready&&a.attack&&!a.aim&&u.attackCD<=.13&&canPursue(this,u,a.target||u.openTarget,yaw);
+    u.guard=!!(ready&&!reply&&!pursue&&a.guard&&!u.guardBreak&&u.stamina>1);
     u.guardTime=u.guard?u.guardTime+dt:0;
     u.aim=!!(ready&&a.aim&&!u.guard);
     if(ready){
@@ -408,20 +477,22 @@ export class Arena {
       u.yaw=look;u.pitch=a.pitch||0;
       if(a.use)this.pickup(u);
       if(a.heal&&u.hp<u.maxHp&&u.flasks>0&&!u.healCD){
-        const restore=u===this.me?Math.round(u.maxHp*.45):95;
+        const restore=Math.round(u.maxHp*(u===this.me?.45:.36));
         u.hp=Math.min(u.maxHp,u.hp+restore);u.flasks--;u.healCD=u===this.me?3:4;this.emit('heal',u)
       }
-      if(a.arts&&!u.artsCD){
+      if(tapped&&u.linkTime>0){
+        followArt(this,u,a);
+      }else if(a.arts&&!u.artsCD){
         u.followTime=0;
         castArt(this,u,a);
       }else if(a.hook&&!u.hookCD){
         this.pull(u,yaw,a.target);if(u.hook)u.followTime=0;
       }else if(a.ult&&u.energy>=100){
         unleash(this,u,a);
-      }else if(a.attack&&!u.guard&&!u.attackCD){
+      }else if(a.attack&&!u.guard&&(!u.attackCD||reply||pursue)){
         if(u.air&&!u.aim&&u.y-this.floor(u.x,u.z)>2.6)plunge(this,u);
-        else if(u.aim){this.shoot(u);u.attackCD=.55;}
-        else beginCut(this,u,a,yaw);
+        else if(u.aim){this.shoot(u);u.attackCD=u.hero==='leisun'?.4125:.55;}
+        else beginCut(this,u,a,yaw,reply,pursue);
       }
     }
     this.move(u,a,dt);
@@ -448,15 +519,20 @@ export class Arena {
       this.act(u,a,STEP);
       u.vx=(u.vx||0)*.65+clamp((u.x-ox)/STEP,-10,10)*.35;
       u.vz=(u.vz||0)*.65+clamp((u.z-oz)/STEP,-10,10)*.35;
-      if(!this.free&&!u.dead&&(dist(u,this.zone)>this.zone.r||!this.zone.r))this.hurt(null,u,(this.zone.r?3+2.2*this.zone.phase:52)*STEP);
+      if(!this.free&&!u.dead&&(dist(u,this.zone)>this.zone.r||!this.zone.r)){
+        // Keep early crossings forgiving. Once the last zone vanishes,
+        // every health tier loses at least 14% of its maximum per second.
+        const burn=this.zone.r?3+2.2*this.zone.phase:Math.max(52,u.maxHp*.14);
+        this.hurt(null,u,burn*STEP);
+      }
     }
     this.fly(STEP);finishArts(this);resolveVolleys(this);
     if(this.free){explore(this,STEP);wilderness(this,STEP)}
     this.recoverPlayer(STEP);
     for(let i=0;i<this.units.length;i++){
-      const a=this.units[i];if(a.dead||a.hook||a.dash&&a.shadowStep)continue;
+      const a=this.units[i];if(a.dead||a.hook||a.flow||a.dash&&a.shadowStep)continue;
       for(let j=0;j<i;j++){
-        const b=this.units[j];if(b.dead||b.hook||b.dash&&b.shadowStep||Math.abs(a.y-b.y)>1.6)continue;
+        const b=this.units[j];if(b.dead||b.hook||b.flow||b.dash&&b.shadowStep||Math.abs(a.y-b.y)>1.6)continue;
         const d=dist(a,b);
         if(d<1.13){
           const k=(1.13-d)*.5/(d||1),x=d?(a.x-b.x)*k:.55,z=(a.z-b.z)*k;

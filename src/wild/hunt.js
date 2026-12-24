@@ -63,13 +63,13 @@ function course(s,m,dt){
     s.emit('gate',m,{index:w.index});
   }
 }
-export function hurtBeast(s,u,v,raw,heavy,arrow,combo,charge=1){
+export function hurtBeast(s,u,v,raw,heavy,arrow,combo,charge=1,flags){
   const damage=Math.round(raw*(1+u.edge*.12)*(v.stun?1.24:1));
   u.damage+=Math.min(damage,v.hp);
   v.hp=Math.max(0,v.hp-damage);
   s.gain(u,damage*.42*charge);u.combat=v.combat=5;
   if(heavy&&!v.cast&&!v.stun&&v.kind!=='golem')v.stun=.29;
-  s.emit('hit',u,{target:v,x:v.x,y:v.y+v.hitHeight,z:v.z,damage,heavy,arrow,combo});
+  s.emit('hit',u,{target:v,x:v.x,y:v.y+v.hitHeight,z:v.z,damage,heavy,arrow,combo,...flags});
   if(v.hp)return;
   v.dead=true;v.cast=null;v.windup=0;
   if(u===s.me&&!u.dead){

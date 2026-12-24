@@ -3,9 +3,8 @@
  * when the camera enters a new tile, and all petals use one draw. */
 import * as T from 'three';
 import { Rand } from '../render/noise.js';
-import { ultimates } from './ultimates.js';
 
-const tileSize=8,span=2,count=52;
+const tileSize=8,span=2,count=84;
 const cells=new Map();
 
 function tile(i,j,floor){
@@ -112,19 +111,6 @@ export class FallenPetals {
     const slot=this.next++%4;
     this.wave[slot].set(x,y,z,0);
     this.radius.setComponent(slot,r);
-  }
-  event(e,me){
-    const {type,u,x,y,z,target}=e;
-    if(!u||Math.abs(x-me.x)>19||Math.abs(z-me.z)>19)return;
-    if(type==='pulse')this.gust(x,y,z,(ultimates[u.hero]?.radius||5.6)+.9);
-    else if(type==='crash')this.gust(x,y,z,5.7);
-    else if(type==='parry')this.gust(x,y,z,3.6);
-    else if(type==='land'||type==='dash')this.gust(x,y,z,type==='dash'?2.9:1.98);
-    else if(type==='hit'&&e.combo&&target){
-      if(this.recent===u&&this.hitTime===this.time)return;
-      this.recent=u;this.hitTime=this.time;
-      this.gust(x,target.y,z,e.heavy?3.95:2.41);
-    }
   }
   frame(dt,eye,me,theme,clock){
     this.time=clock;

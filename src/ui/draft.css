@@ -192,6 +192,238 @@
  #lobby .hname p,#lobby .cta span:before,#lobby .cta span:after{display:none}
 }
 
+
+/* The roster, hero and skill sheet share the same vertical rhythm. */
+#lobby.courtDraft{
+  --roster:clamp(265px,24.2vw,660px);--spec:clamp(278px,25.7vw,680px);
+  --paper:#fff1ce;--mist:#bbd1d2;--glint:#ffe2a2;--jade:#8ff1df;
+  grid-template-columns:var(--roster) minmax(0,1fr) var(--spec);gap:0 1.75vw;
+  background:linear-gradient(90deg,#011220f1,#021520bf 17%,transparent 42%,transparent 60%,#031421ce 81%,#031222f2),
+    linear-gradient(0deg,#041620,#041724c0 14%,transparent 35%,transparent 76%,#061526ce);
+}
+#lobby.courtDraft header h1{letter-spacing:.25em}
+#lobby.courtDraft header .rb{display:grid;place-items:center;color:var(--glint)}
+#lobby.courtDraft header .cmSign{width:60%;height:60%}
+#lobby.courtDraft .lleft{padding:1.65vh 0;justify-content:stretch;min-width:0}
+#lobby.courtDraft .roles button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.24em;opacity:.78;font:500 max(.86vw,12px) var(--serif);
+  height:5.75vh;padding-bottom:.36em;letter-spacing:.09em;color:var(--mist);
+}
+#lobby.courtDraft .roles .on,#lobby.courtDraft .roles button:hover{opacity:1;color:#ffe3a2}
+#lobby.courtDraft .roles button:first-child{font-size:max(1.04vw,13px)}
+#lobby.courtDraft .hgrid{
+  display:grid;flex:1;min-height:0;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-auto-rows:calc(20% - .8 * var(--row-gap));--row-gap:1.05vh;gap:var(--row-gap) .78vw;padding:2px;
+}
+#lobby.courtDraft .hcard{
+ display:block;aspect-ratio:auto;isolation:isolate;position:relative;clip-path:none;
+ margin:0;box-shadow:inset 0 0 0 1px #e4d4a14a;border-radius:0;
+ color:#eddfbb;background:#0a2330;font-size:clamp(12px,1.14vw,25px);
+}
+#lobby.courtDraft .hcard.off{display:none}
+#lobby.courtDraft .hcard img{
+ position:absolute;left:1px;top:1px;width:79%;height:calc(100% - 2px);object-fit:cover;object-position:50% 48%;
+ mask-image:linear-gradient(90deg,#000 29%,#000 58%,#000a 80%,transparent 99%);
+ z-index:-1;transition:transform .46s cubic-bezier(.2,.8,.3,1);
+}
+#lobby.courtDraft .hcard:hover img{transform:scale(1.06)}
+#lobby.courtDraft .hcard:before{
+ content:"";position:absolute;inset:0;z-index:-1;
+ background:linear-gradient(90deg,transparent 44%,#071722ad 71%,#021824c4),linear-gradient(transparent 60%,#03101c66);
+}
+#lobby.courtDraft .hcard:after{
+ border:0;inset:.23em;opacity:1;
+ background:linear-gradient(135deg,#ffcf81 .38em,transparent .41em) top left,linear-gradient(-45deg,#ffcf81 .38em,transparent .41em) bottom right;
+ background-size:.48em .48em;background-repeat:no-repeat;
+}
+#lobby.courtDraft .hcard:not(.on):after{display:none}
+#lobby.courtDraft .hcard.on{
+  background:linear-gradient(110deg,#14293a 35%,#16645c);box-shadow:inset 0 0 0 2px #fcd88a,0 0 .78em #deb85d46;
+}
+#lobby.courtDraft .hcard.on:before{
+ box-shadow:inset 0 0 0 2px #fcda8f,inset 0 0 .8em #e2af5a70;
+ background:linear-gradient(90deg,transparent 40%,#173f43b5 74%,#093342a1);
+}
+#lobby.courtDraft .hcard span,#lobby.courtDraft .hcard small{
+  position:absolute;bottom:auto;top:31%;left:auto;right:7.5%;text-indent:0;background:none;
+  padding:0;letter-spacing:.14em;font:600 1.09em/1 var(--serif);text-shadow:0 2px 5px #03131e;
+}
+#lobby.courtDraft .hcard small{top:56%;color:#d5e5e5;font:400 .76em/1.4 var(--sans)}
+#lobby.courtDraft .hcard .ico{display:none}
+#lobby.courtDraft .hcard.on small{color:#a5fff0}
+#lobby.courtDraft .hcard{
+  background:radial-gradient(ellipse at right top,color-mix(in srgb,var(--ink),#051420 70%),#031426);
+  overflow:hidden
+}
+#lobby.courtDraft .hcard small{color:color-mix(in srgb,var(--ink),white 63%);font-size:.81em}
+#lobby.courtDraft .hcard:not(.on):after{
+  display:block;opacity:.86;top:auto;bottom:0;left:54%;right:.3em;height:1px;
+  background:linear-gradient(90deg,transparent,var(--ink));
+}
+#lobby.courtDraft .hcard.on{background:linear-gradient(112deg,#081f31,color-mix(in srgb,var(--ink),#071b22 42%))}
+#lobby.courtDraft .hcard.on img{transform:scale(1.085)}
+#lobby.courtDraft .hname h2{
+  background:linear-gradient(170deg,#fff9df 16%,#ecc77f 61%,color-mix(in srgb,var(--ink),#fff1bb 35%));
+  background-clip:text;color:transparent;filter:drop-shadow(0 2px 5px #001629);text-shadow:none
+}
+#lobby.courtDraft .hquote{background:linear-gradient(90deg,transparent,#061525bb 16% 84%,transparent);padding:.21em 2.4em}
+#lobby.courtDraft .lright{
+  background:radial-gradient(ellipse at 85% 0%,color-mix(in srgb,var(--ink) 16%,transparent),transparent 52%),
+    linear-gradient(155deg,#112e39e9,#081923ef 70%);
+}
+#lobby.courtDraft .talents b{background:linear-gradient(90deg,#507f8b,var(--ink))}
+@media(prefers-reduced-motion:no-preference){
+  #lobby.courtDraft .hcard.on small,#lobby.courtDraft .skd>*{animation:draftVeil .28s ease-out}
+  @keyframes draftVeil{from{opacity:0;transform:translateY(.32em)}}
+}
+#lobby.courtDraft .hname{left:.32vw;top:4vh}
+#lobby.courtDraft .hname h2{font-size:min(6vw,11.8vh)}
+#lobby.courtDraft .hname b{
+ background:#a13325;color:#ffe9b2;letter-spacing:.1em;font-family:var(--serif);
+ border:1px solid #ffe8a6;padding:.4em .18em;writing-mode:vertical-rl;outline:1px solid #8d2816
+}
+#lobby.courtDraft .hname .ico{display:none}
+#lobby .cmTurn{
+  position:absolute;top:49%;left:2%;display:grid;place-items:center;
+  font-size:clamp(14px,1.44vw,32px);width:2.5em;height:3.5em;color:#fff1c3;opacity:.8;
+  background:linear-gradient(100deg,#051622ab,transparent);clip-path:polygon(0 50%,50% 2%,100% 50%,50% 98%);
+}
+#lobby .cmTurn:last-child{left:auto;right:2%;background:linear-gradient(-100deg,#051622ab,transparent)}
+#lobby .cmTurn:hover,#lobby .cmTurn:focus-visible{opacity:1;color:white;background:#12465098}
+#lobby.courtDraft .skins button{background:linear-gradient(0deg,#031422a8,transparent);transition:filter .23s}
+#lobby.courtDraft .skins button:hover{filter:brightness(1.25)}
+#lobby.courtDraft .skins button i{border:0;background-position:50% 48%;height:min(5.7vh,4.6vw)}
+#lobby.courtDraft .skins .on{font-weight:600;position:relative}
+#lobby.courtDraft .lright{
+ border:1px solid #f1cc7d47;border-block-color:#ffd48787;box-shadow:0 .6em 1.9em #010d18a8,inset 0 0 2em #1c424b6e;
+ padding-inline:1.32em;
+}
+#lobby.courtDraft .lright:before{background:linear-gradient(90deg,transparent,var(--ink),#ffe6ac,transparent)}
+#lobby.courtDraft .ltabs button{position:relative;font-size:1.17em}
+#lobby.courtDraft .ltabs .on{color:var(--glint);background:linear-gradient(transparent,#eac07027)}
+#lobby.courtDraft .ltabs .on:after{
+ content:"";position:absolute;bottom:-.23em;left:calc(50% - .19em);width:.38em;height:.38em;transform:rotate(45deg);
+ background:var(--glint);box-shadow:0 0 9px var(--glint);
+}
+#lobby.courtDraft .sk:before{
+ content:attr(data-caption);position:absolute;top:calc(100% + .6em);left:-15%;width:130%;color:var(--mist);
+ font:500 .87em/1.26 var(--sans);white-space:nowrap;
+}
+#lobby.courtDraft .sk.on:before{color:var(--glint)}
+#lobby.courtDraft .sk.ult:before{color:#ffd399}
+#lobby.courtDraft .sks{margin-bottom:2.2em}
+#lobby.courtDraft .skd{margin:1.18em 0 0}
+#lobby.courtDraft .skd h4{justify-content:space-between}
+#lobby.courtDraft .skd h4 small{display:none}
+#lobby.courtDraft .skd p{color:#dfebee}
+#lobby.courtDraft .skd .b1{
+ border-image:none;width:100%;display:flex;align-items:center;justify-content:center;gap:.55em;padding:.4em;
+ font:500 1em/1.32 var(--serif);background:linear-gradient(115deg,#123f48,#1b565b,#0b303c);
+ border:1px solid #77c0ba8e;box-shadow:none;color:var(--jade);letter-spacing:.1em;
+}
+#lobby.courtDraft .skd .b1 svg{width:1.15em;height:1.15em;stroke-width:1.2;fill:#bafce452}
+#lobby.courtDraft .lright h5{
+ display:flex;gap:.68em;align-items:center;color:var(--glint);margin-top:1.18em;
+}
+#lobby.courtDraft .lright h5:before{content:"";background:currentColor;width:.42em;height:.42em;transform:rotate(45deg)}
+#lobby.courtDraft .lright h5:after{content:"";height:1px;background:linear-gradient(90deg,#d3bb7b4a,transparent);flex:1}
+#lobby.courtDraft .knot{display:none}
+#lobby.courtDraft .talents{gap:.62em}
+#lobby.courtDraft .talents i{height:.4em}
+#lobby.courtDraft .talents strong{color:#b4efe3}
+#lobby.courtDraft .talents b{transform-origin:left}
+#lobby.courtDraft .lright .sk.on{
+  border-color:#ffebb2;box-shadow:0 0 0 1px #ffd891,0 0 1em color-mix(in srgb,var(--ink) 62%,transparent)
+}
+#lobby.courtDraft .hcard img{object-position:50% 43%}
+#lobby.courtDraft .hcard span{color:#fff3d1}
+#lobby.courtDraft .hcard.on span{text-shadow:0 1px 3px #041423,0 0 8px #fff4ba44}
+#lobby.courtDraft .hcard.on:after{
+  background:linear-gradient(135deg,#fff7bd .38em,transparent .41em) top left/.48em .48em no-repeat,
+  linear-gradient(-45deg,#fff7bd .38em,transparent .41em) bottom right/.48em .48em no-repeat,
+  linear-gradient(90deg,transparent,#ffe5a2,transparent) top center/56% 1px no-repeat
+}
+#lobby.courtDraft .lfoot .line{
+  background:linear-gradient(90deg,#22717426 0,#1d707015 44%,transparent 49% 51%,#9645431a 56%,#a1363926)
+}
+#lobby.courtDraft .lfoot .comp .me .p{box-shadow:0 0 0 1px #f8e8a4,0 0 .64em #faefaf77}
+#lobby.courtDraft .lfoot .comp .me b{color:#fff1ad}
+#lobby.courtDraft .lright .skd .b1{
+  background:linear-gradient(100deg,#0d2f3e,color-mix(in srgb,var(--ink) 27%,#102d36),#0e2c39);
+  border-color:color-mix(in srgb,var(--ink) 54%,#b9d8cf);color:#eefdfc
+}
+@media(prefers-reduced-motion:no-preference){
+  #lobby.courtDraft .talents b{animation:talentDraw .48s cubic-bezier(.16,.65,.28,1)}
+  @keyframes talentDraw{from{transform:scaleX(.14)}}
+}
+#lobby.courtDraft .lfoot{isolation:isolate}
+#lobby.courtDraft .lfoot:before{background:linear-gradient(90deg,#153846,#09232e 22%,#132731 33%,#281d24 56%,#061925 66%,#081925)}
+#lobby.courtDraft .lfoot .diffs button.on{background:linear-gradient(#23726b,#154746);color:#c7fff6;box-shadow:inset 0 0 0 1px #93f7e7a8}
+#lobby .cmTeams{display:none}
+@media(max-width:1150px),(max-height:650px){
+ #lobby.courtDraft{--roster:25.6vw;--spec:27vw}
+ #lobby.courtDraft .roles span{display:none}
+ #lobby.courtDraft .roles button{height:4.65vh;padding-bottom:0}
+ #lobby.courtDraft .hcard{font-size:clamp(11px,1.25vw,15px)}
+ #lobby.courtDraft .hcard .ico{display:none}
+ #lobby.courtDraft .hcard small{font-size:clamp(10px,1.12vw,13px)}
+ #lobby.courtDraft .lright{padding-inline:.8em}
+ #lobby.courtDraft .lright .sk:before{font-size:.8em}
+ #lobby.courtDraft .skd{line-height:1.58}
+}
+@media(max-width:940px),(max-height:600px){
+ #lobby.courtDraft .cmTeams:not([hidden]){
+  display:flex;gap:.42em;align-items:center;font:500 clamp(12px,1.53vw,16px) var(--serif);letter-spacing:.1em;
+  color:#ffe0a5;padding:.56em .82em;border:1px solid #ffe6a468;background:#143748;white-space:nowrap;
+ }
+ #lobby.courtDraft .cmTeams .cmSign{width:1.2em;height:1.2em}
+ #lobby.courtDraft .cmTeams[aria-expanded=true]{color:#a6f5e2;border-color:#a3f5e2}
+ #lobby.courtDraft.lineOpen .line{
+   z-index:3;display:flex!important;position:absolute;bottom:100%;left:0;width:100%;padding:1.12em .5em;
+   justify-content:space-around;gap:0;background:linear-gradient(100deg,#092e42,#0f2735,#2a1e29);
+   border:1px solid #ffeaac80;box-shadow:0 -2em 4em #04111fb5;
+ }
+ #lobby.courtDraft .comp .c{width:8.45vw}
+ #lobby.courtDraft .comp .p{width:min(7vw,11vh)}
+ #lobby.courtDraft .comp b{font-size:clamp(11px,1.8vw,16px)}
+ #lobby.courtDraft .comp small{display:block;font-size:clamp(9px,1.35vw,12px)}
+ #lobby.courtDraft .lset .row{align-items:center}
+ #lobby.courtDraft .lfoot:before{background:#061924e3}
+ #lobby.courtDraft .hname h2{font-size:min(5.32vw,9.2vh)}
+ #lobby.courtDraft .lleft{gap:1vh;padding-top:1vh}
+ #lobby.courtDraft .roles button:first-child{font-size:11px}
+ #lobby.courtDraft .roles button{height:6.2vh}
+ #lobby.courtDraft .hcard span{top:26%;font-size:1.1em}
+ #lobby.courtDraft .hcard small{top:56%;line-height:1.15}
+ #lobby.courtDraft .ltabs button{font-size:1em}
+ #lobby.courtDraft .lright{padding-inline:.56em}
+ #lobby.courtDraft .sks{margin-bottom:1.82em}
+ #lobby.courtDraft .skd h4{font-size:1.25em}
+ #lobby.courtDraft .skd .cost{margin:.74vh 0}
+ #lobby.courtDraft .skd .b1{margin-top:1vh}
+ #lobby.courtDraft .hint{display:none}
+}
+@media(max-width:735px){
+ #lobby.courtDraft{--roster:24vw;--spec:28vw}
+ #lobby.courtDraft .hcard{font-size:11px}
+ #lobby.courtDraft .hcard small{display:none}
+ #lobby.courtDraft .hcard span{writing-mode:vertical-rl;top:50%;transform:translateY(-50%);font-size:.98em}
+ #lobby.courtDraft .lset{gap:1vw}
+ #lobby.courtDraft .lset .row span{display:none}
+ #lobby.courtDraft .lfoot .cta{font-size:13px;flex-basis:20vw}
+ #lobby.courtDraft .cmTeams:not([hidden]){gap:.3em;padding:.45em}
+ #lobby.courtDraft .comp small{font-size:9px;letter-spacing:-.04em}
+ #lobby.courtDraft .lright .ltabs .on:after{display:none}
+ #lobby.courtDraft .skd p{font-size:.94em}
+ #lobby.courtDraft .sk:before{display:none}
+ #lobby.courtDraft .sks{margin-bottom:.4em}
+ #lobby.courtDraft .skd h4 small{display:block}
+}
+@media(max-height:380px){
+ #lobby.courtDraft .hcard span{top:50%;transform:translateY(-50%)}
+ #lobby.courtDraft .hcard small{display:none}
+ #lobby.courtDraft .hcard img{object-position:50% 48%}
+}
 #lobby .endDemo{
   position:absolute;top:10.5vh;left:50%;transform:translateX(-50%);pointer-events:auto;
   font-size:clamp(12px,1.65vh,20px);font-weight:600;letter-spacing:.12em;

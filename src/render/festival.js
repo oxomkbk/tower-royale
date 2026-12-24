@@ -71,10 +71,15 @@ function silks(data){
           fire=1.+.08*sin(a*2.1+seed)+.065*cos(time*6.4+seed);
           vec2 wind=vec2(.123*sin(a)+.046*cos(a*1.5+seed),.044*sin(a*1.8));
           vec3 p=mount.xyz;
+          // Let the shoulder camera pass underneath the strand. Retract
+          // both the silk and its halo towards the same suspension point.
+          float visibility=smoothstep(1.74,3.64,length(p-cameraPosition));
+          float size=mount.w*visibility;
+          p.y+=mount.w-size;
           #ifdef HALO
-            p.xz+=wind*mount.w;
+            p.xz+=wind*size;
             vec4 q=modelViewMatrix*vec4(p,1.);
-            q.xy+=position.xy*mount.w*6.5;
+            q.xy+=position.xy*size*6.5;
             q.z+=.074;
             st=uv-.5;
             gl_Position=projectionMatrix*q;
@@ -83,7 +88,7 @@ function silks(data){
             st=vec2(uv.x,position.y);
             local.xz+=wind*(1.-local.y);
             local.x+=.115*sin(a*2.+seed)*max(0.,-local.y-.65);
-            gl_Position=projectionMatrix*modelViewMatrix*vec4(p+local*mount.w,1.);
+            gl_Position=projectionMatrix*modelViewMatrix*vec4(p+local*size,1.);
           #endif
         }`,
       fragmentShader:/* glsl */`

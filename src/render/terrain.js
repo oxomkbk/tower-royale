@@ -1,10 +1,11 @@
 /** Splat-mapped terrain (7 PBR layers in texture arrays), river water and waterfalls. */
 import * as T from 'three';
-import { TOWERS, HALF, walkSdf, laneDist, pathDist, baseDist, pitDist, riverDist, RIVER_HW, riverOffset } from '../sim/map.js';
+import { TOWERS, HALF, walkSdf, laneDist, pathDist, baseDist, pitDist, riverDist, RIVER_HW, riverOffset, WATER_Y } from '../sim/map.js';
 import { fbm, noise, smooth, lerp } from './noise.js';
 import { texArray } from './assets.js';
 
-export const EXT = 112, WATER_Y = -0.3;
+export const EXT = 112;
+export { WATER_Y };
 const lane01 = (x, z) => smooth(0.6, -2.2, laneDist(x, z));
 
 export function heightExact(x, z) {
@@ -114,10 +115,12 @@ export function buildTerrain(atlas = groundAtlas()) {
   g.userData.materialMask=ca;
   const mat = new T.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   mat.onBeforeCompile = (s) => {
+    s.uniforms.uBanks=shared.occ;
     Object.assign(s.uniforms, { tc: { value: tc }, tn: { value: tn }, ca: { value: ca }, cb: { value: cb }, uTime: shared.time, uGround: { value: atlas.tex }, uLamp:shared.lampPower,uRadiance:shared.irradiance,uSun: shared.sunCol });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aux; varying vec3 vW; varying vec3 vN; varying vec4 vX;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vN = normal; vX = aux;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', /* glsl */`#include <common>
       precision highp sampler2DArray; uniform sampler2DArray tc, tn; uniform sampler2D ca, cb, uGround; uniform float uTime; uniform highp sampler3D uRadiance; uniform float uLamp; uniform vec3 uSun; varying vec3 vW; varying vec3 vN; varying vec4 vX; vec3 gN; float gR;
+      uniform vec4 uBanks[4];
       // layers: 0 grass, 1 forest floor, 2 lane paving, 3 plaza paving, 4 river bed, 5 cliff, 6 verge. 2 and 3 are laid procedurally so slabs never repeat.
       const int LAY[7] = int[7](0,1,-1,-1,2,3,4); const float SC[7] = float[7](.19,.17,.1,.1,.22,.09,.2); const float KC[7] = float[7](.5,.5,0.,0.,.6,.42,.3);
       const vec3 PAL[7] = vec3[7](vec3(.112,.172,.066),vec3(.085,.132,.062),vec3(.2),vec3(.2),vec3(.15,.168,.16),vec3(.205,.212,.196),vec3(.172,.164,.132));
@@ -129,6 +132,17 @@ export function buildTerrain(atlas = groundAtlas()) {
       vec4 ringSlab(vec2 o, float rh, float L, out vec2 er){ float R=length(o)+1e-4, th=atan(o.y,o.x)/6.28318+.5, rm=(floor(R/rh)+.5)*rh, n=max(5.,floor(6.28318*rm/L)); vec4 q=slab(th*n,6.28318*R/n,R,rh,n); er=o/R; return q; }
       float line(float d, float w, float aa){ return (1.-smoothstep(max(0.,w-aa),w+aa,abs(d)))*min(1.,2.*w/max(aa,.0001)); }`)
       .replace('#include <map_fragment>', /* glsl */`
+      // Only a raised third-person lens can cut the near lip of a bank.
+      // Keep the floor and the slope behind the player fully opaque.
+      if(uBanks[0].w>1. && vW.y>uBanks[0].y+1.1){
+        vec3 v=vW-cameraPosition, aim=uBanks[0].xyz+vec3(0.,1.84,0.)-cameraPosition;
+        float t=dot(v,aim)/max(.01,dot(aim,aim));
+        if(t>0. && t<.93){
+          float r=length(v-t*aim);
+          float pass=(1.-smoothstep(1.36,2.1,r))*(1.-smoothstep(.66,.93,t));
+          if(pass*smoothstep(1.,1.08,uBanks[0].w)>h21(floor(gl_FragCoord.xy)))discard;
+        }
+      }
       vec2 cuv = (vW.xz+${EXT.toFixed(1)})/${(EXT * 2).toFixed(1)}; vec4 A = texture2D(ca,cuv), B = texture2D(cb,cuv); float W[7]; W[0]=A.r;W[1]=A.g;W[2]=A.b;W[3]=A.a;W[4]=B.r;W[5]=B.g;W[6]=B.b;
       vec3 n0 = normalize(vN); float steep = smoothstep(.82,.62,n0.y); if(steep>0.){ for(int i=0;i<7;i++) W[i]*=1.-steep; W[5]+=steep; }
       bool side = n0.y<.68; vec2 P = side ? (abs(n0.x)>abs(n0.z) ? vec2(vW.z,-vW.y) : vec2(vW.x,-vW.y)) : vW.xz; vec2 dX=dFdx(vW.xz), dY=dFdy(vW.xz); float px=max(length(dX),length(dY)); if(side){ dX=dFdx(abs(n0.x)>abs(n0.z)?vec2(vW.z,-vW.y):vec2(vW.x,-vW.y)); dY=dFdy(abs(n0.x)>abs(n0.z)?vec2(vW.z,-vW.y):vec2(vW.x,-vW.y)); dX=clamp(dX,-.4,.4); dY=clamp(dY,-.4,.4); }
@@ -397,5 +411,44 @@ export class Water {
   }
   addFall(x, z, w, h, rot, y0, depth = 2.4) { const g = new T.PlaneGeometry(w, h, 10, 18), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const v = (p.getY(i) + h / 2) / h, u = p.getX(i) / w; p.setZ(i, Math.pow(Math.max(0, 1 - v), 0.45) * depth - Math.abs(u) * 0.8 + Math.sin(u * 14) * 0.12); p.setY(i, v * h); } const m = new T.Mesh(g, this.fallMat); m.position.set(x, y0, z); m.rotation.y = rot; m.renderOrder = 2; this.group.add(m); return m; }
   ripple(x, z, s = 1) { const r = this.ripples[this.ri = (this.ri + 1) % 16]; r.set(x, z, shared.time.value, s); }
-  capture(renderer, scene) { this.group.visible = false; const c = new T.CubeCamera(0.5, 400, this.cubeRT); c.position.set(0, 2.2, 0); c.update(renderer, scene); this.group.visible = true; }
+  capture(renderer,scene){
+    // Replacing the sky needs all six sides immediately, under the loading
+    // screen. Discard an unfinished periodic update from the previous sky.
+    this.face=0;
+    const c=this.probe??=new T.CubeCamera(.5,400,this.cubeRT);
+    c.position.set(0,2.2,0);c.renderTarget=this.cubeRT;
+    const visible=this.group.visible;
+    this.group.visible=false;
+    try{c.update(renderer,scene)}finally{this.group.visible=visible}
+  }
+  refreshFace(r,scene){
+    // Only high-end presets refresh periodically. Render into a spare cube
+    // so the river never samples half a reflection or incomplete mipmaps.
+    const camera=this.probe,face=this.face;
+    if(!camera){this.capture(r,scene);return true}
+    const rt=this.spare??=new T.WebGLCubeRenderTarget(256,{
+      type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
+    });
+    const old=r.getRenderTarget(),i=r.getActiveCubeFace(),level=r.getActiveMipmapLevel();
+    const visible=this.group.visible,xr=r.xr.enabled,mips=rt.texture.mipmapsAutoUpdate;
+    const shadow=r.shadowMap.needsUpdate,automatic=r.shadowMap.autoUpdate;
+    try{
+      this.group.visible=false;
+      r.xr.enabled=false;r.shadowMap.autoUpdate=r.shadowMap.needsUpdate=false;
+      rt.texture.mipmapsAutoUpdate=face===5&&mips;
+      r.setRenderTarget(rt,face);
+      r.render(scene,camera.children[face]);
+    }finally{
+      this.group.visible=visible;
+      rt.texture.mipmapsAutoUpdate=mips;
+      r.setRenderTarget(old,i,level);
+      r.xr.enabled=xr;r.shadowMap.autoUpdate=automatic;r.shadowMap.needsUpdate=shadow;
+    }
+    this.face=(face+1)%6;
+    if(this.face)return false;
+    rt.texture.needsPMREMUpdate=true;
+    this.spare=this.cubeRT;this.cubeRT=rt;
+    this.mat.uniforms.env.value=rt.texture;
+    return true;
+  }
 }

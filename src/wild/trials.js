@@ -155,11 +155,11 @@ export function explore(s,dt){
     resolveWalls(m,.46);
   }
 }
-export function damageBoss(s,u,b,base,heavy,arrow,combo,charge=1){
+export function damageBoss(s,u,b,base,heavy,arrow,combo,charge=1,flags){
   const damage=Math.round(base*(1+u.edge*.12)*(b.stun?1.45:1));
   u.damage+=Math.min(damage,b.hp);b.hp=Math.max(0,b.hp-damage);
   s.gain(u,damage*.36*charge);u.combat=5;
-  s.emit('hit',u,{target:b,x:b.x,y:b.y+1.85,z:b.z,damage,heavy,arrow,combo});
+  s.emit('hit',u,{target:b,x:b.x,y:b.y+1.85,z:b.z,damage,heavy,arrow,combo,...flags});
   if(!b.hp){
     b.dead=true;b.cast=null;b.windup=0;b.stun=0;
     u.hp=u.maxHp;u.energy=100;u.armor=100;u.artsCD=0;u.flasks+=2;

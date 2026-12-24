@@ -1,5 +1,6 @@
 /** Authoritative movement curves. Sample displacement over a fixed tick so
  * the footwork finishes at the same distance even for a partial last tick. */
+import {replies} from './exchange.js';
 export const dodgeTime=.215;
 const curve=t=>t*(.58+t*(1.7-1.28*t));
 const ease=t=>t*t*(3-2*t);
@@ -10,16 +11,28 @@ export function dodgeSpeed(u,dt){
   return (u.shadowStep?8:4.1)*(path(end)-path(start))/dt;
 }
 
-const lengths=[0,.36,.4,.5,.70], contacts=[0,.13,.15,.2,.27];
-const steps=[0,.95,.75,1,1.48];
+// Recovery, contact, lead step, reach, damage and movement during a cut.
+// Keep hit timing on the same clock as the upper-body animation.
+const profile=(duration,windup,step,reach,damage,pace)=>({duration,windup,step,reach,damage,pace});
+const kits={
+  jianchen:profile([.36,.40,.50,.70],[.13,.15,.20,.27],[.95,.75,1,1.48],[3.45,3.45,3.95,3.95],[25,29,42,61],.76),
+  yueying: profile([.30,.32,.44,.58],[.11,.12,.16,.23],[1.1,1.03,1.2,1.4],[3.23,3.28,3.54,3.63],[21,24,36,52],.92),
+  lingxiao:profile([.39,.44,.54,.73],[.15,.17,.225,.29],[1.22,.77,1.12,1.55],[3.85,3.76,4.2,4.42],[26,31,42,58],.73),
+  zhuguang:profile([.34,.37,.47,.61],[.12,.14,.17,.24],[.88,.85,1.02,1.35],[3.31,3.35,3.68,3.78],[22,25,36,51],.85),
+  zhenyue: profile([.46,.49,.61,.78],[.19,.21,.27,.32],[.93,.72,1.14,1.48],[3.5,3.53,4.06,4.12],[31,36,51,68],.61),
+  leisun:  profile([.31,.36,.46,.63],[.12,.135,.18,.25],[1,.94,1.08,1.37],[3.35,3.42,3.73,3.8],[22,26,35,52],.88)
+};
+export const weapon=hero=>kits[hero]||kits.jianchen;
 const facing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const dist=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z);
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const limit=(v,k)=>Math.max(-k,Math.min(k,v));
-const gap=(u,v)=>dist(u,v)-(v.boss?3.12:v.kind==='golem'?2.28:1.95);
+const gap=(u,v)=>dist(u,v)-(v.boss?3.12:v.kind==='golem'?2.28:
+  u.hero==='lingxiao'?2.52:u.hero==='yueying'?1.71:1.95);
 
-export function beginCut(s,u,a,yaw){
-  const returning=u.focusTime>.18&&!u.air;
+export function beginCut(s,u,a,yaw,reply=false,pursuit=false){
+  const riposte=reply?replies[u.hero]:null;
+  const returning=!reply&&u.focusTime>.18&&!u.air;
   let pick=null,score=Infinity,room=Infinity;
   for(const v of s.targets){
     if(v===u||v.dead||Math.abs(v.y-u.y)>2)continue;
@@ -30,17 +43,27 @@ export function beginCut(s,u,a,yaw){
     if(rank<score){pick=v;score=rank}
     if(off<.56)room=Math.min(room,gap(u,v));
   }
+  u.replyCut=reply?u.riposteTarget:null;
+  u.pursuitCut=pursuit?u.openTarget:null;
+  if(pursuit)pick=u.pursuitCut;
+  u.openTime=0;u.openTarget=null;
+  if(reply){pick=u.replyCut;u.riposteTime=0;u.riposteTarget=null}
   u.counter=!!(returning&&pick);
-  u.combo=!u.counter&&u.chain&&!u.air?u.combo%4+1:1;
+  if(u.bridge&&u.bridge!==pick)u.chain=0;
+  u.bridge=null;u.linkChain=0;
+  u.combo=!pursuit&&!reply&&!u.counter&&u.chain&&!u.air?u.combo%4+1:1;
   u.chain=1.08;u.locked=true;
-  u.attackCD=u.counter?.405:lengths[u.combo];
-  u.windup=u.prep=u.counter?.175:contacts[u.combo];
+  const {duration,windup,step}=weapon(u.hero),i=u.combo-1;
+  u.attackCD=riposte?.recover??(u.counter?.405:pursuit?duration[i]*.82:duration[i]);
+  u.windup=u.prep=riposte?.wind??(u.counter?.175:pursuit?windup[i]*.81:windup[i]);
   u.beat=u.attackCD*.88;
-  u.slashYaw=u.yaw=u.counter?facing(u,pick):yaw;
+  u.slashYaw=u.yaw=u.counter||reply?facing(u,pick):yaw;
   u.cutTarget=pick;
-  const reach=u.counter?2.85:steps[u.combo];
+  const reach=riposte?.step??(u.counter?2.85:pursuit?2.12:step[i]);
+  const back=(a.dx||0)*Math.sin(u.yaw)+(a.dz||0)*Math.cos(u.yaw);
   u.stepIn=!pick||u.air?0:Math.max(0,Math.min(gap(u,pick),u.counter?Infinity:room,reach));
-  s.emit('swing',u,{combo:u.combo,windup:u.windup,duration:u.attackCD,counter:u.counter});
+  if(!pursuit&&!reply&&!u.counter&&back<-.48)u.stepIn*=.26;
+  s.emit('swing',u,{combo:u.combo,windup:u.windup,duration:u.attackCD,counter:u.counter,riposte:reply,pursuit});
 }
 
 // Steer early in the load, then commit the blade. A roll at contact can
@@ -63,10 +86,12 @@ export function cutStep(s,u,dt){
 }
 
 export function startEvade(s,u,a,yaw){
+  u.linkChain=0;
+  if(u.bridge){u.bridge=null;u.chain=0}
   if(u.windup){
     u.windup=0;u.chain=0;u.attackCD=Math.min(u.attackCD,.18);
   }
-  u.counter=false;u.beat=0;u.stepIn=0;u.cutTarget=null;u.followTime=0;
+  u.counter=false;u.beat=0;u.stepIn=0;u.cutTarget=u.replyCut=u.pursuitCut=null;u.followTime=0;
   const travel=a.dx||a.dz?Math.atan2(a.dx||0,a.dz||0):yaw;
   u.yaw=yaw;u.aim=false;u.guard=false;u.shadowStep=false;u.evaded=false;
   u.dash=dodgeTime;u.immune=Math.max(.27,u.immune);u.dashCD=u.hero==='yueying'?.66:1.1;

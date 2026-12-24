@@ -16,6 +16,12 @@ export class Controls {
   release() { this.down.clear(); this.btn = {}; this.aim = null; this.hold = false; this.m.ind.hide(); this.m.cam.wantInsp = false; if (this.dirSent) { this.m.cmd({ t: 'dir', dx: 0, dz: 0 }); this.dirSent = false; } this.m.ui?.board?.(false); }
   act(code) { const K = this.map(); for (const a in K) if (K[a] === code) return a; return null; }
   key(e) {
+    if(this.m.ended){
+      if(!e.repeat&&['Enter','Space','Escape'].includes(e.code)&&this.m.ui?.fin){
+        e.preventDefault();this.m.ui.showReport();
+      }
+      return;
+    }
     if(this.act(e.code) && !e.repeat) this.m.skipFlyIn();
     if (e.target.matches?.('input,select,textarea') && e.code !== 'Escape') return; const a = this.act(e.code), ui = this.m.ui; if (e.code === 'Escape') { if (this.aim) this.cancel(); else ui?.escape(); e.preventDefault(); return; } if (!a) { if (!this.m.me && /^Digit/.test(e.code)) ui?.specKey?.(+e.code.slice(5)); return; } e.preventDefault(); if (e.repeat || this.down.has(a)) return; this.down.add(a);
     if (a === 'focus') { this.hold = true; if (!this.m.me) { this.m.specMode = 'follow'; ui?.specChanged?.(); } return; } if (a === 'board') { ui?.board(true); return; } if (a === 'lock') { settings.locked = !settings.locked; save('locked'); ui?.toast(settings.locked ? '镜头已锁定' : '镜头已解锁'); return; } if (a === 'inspect') { this.m.cam.wantInsp = true; this.m.cam.orbit = 0; return; }

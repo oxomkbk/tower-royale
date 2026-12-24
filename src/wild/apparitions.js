@@ -3,6 +3,9 @@
  * from the cast. Curves and colour stops are built once, never during a swing. */
 import * as T from 'three';
 import { decreeForms } from './decrees.js';
+import { crestForms } from './crests.js';
+import { stormForms } from './storm-forms.js';
+import {duelView,duelMask} from '../render/duel-view.js';
 
 const pi=Math.PI,tau=2*pi,{sin,cos}=Math;
 const polar=(a,r,h,w=0)=>[sin(a)*r+cos(a)*w,h,cos(a)*r-sin(a)*w];
@@ -10,13 +13,21 @@ const polar=(a,r,h,w=0)=>[sin(a)*r+cos(a)*w,h,cos(a)*r-sin(a)*w];
 function material(){
   const m=new T.ShaderMaterial({
     depthWrite:false,transparent:true,side:T.DoubleSide,
-    uniforms:{time:{value:0},mainTint:{value:new T.Color()},trimTint:{value:new T.Color()},power:{value:1}},
+    uniforms:{duel:duelView,time:{value:0},mainTint:{value:new T.Color()},trimTint:{value:new T.Color()},power:{value:1}},
     vertexShader:`
+      ${duelMask}
       attribute vec3 source,releasePose,beat;
       attribute vec4 ink;
+      attribute vec2 ripple;
+      attribute vec4 joint;
       uniform float time;
       varying vec4 vInk;
-      varying float gain;
+      varying vec3 vView;
+      varying vec2 sheen;
+      vec2 turn(vec2 p,float a){
+        float s=sin(a),c=cos(a);
+        return mat2(c,s,-s,c)*p;
+      }
       void main(){
         float enter=clamp((time-beat.x)/(beat.y-beat.x),0.,1.);
         float leave=clamp((time-beat.y)/(beat.z-beat.y),0.,1.);
@@ -24,22 +35,94 @@ function material(){
         // Negative intensity marks descending, accelerating projectiles.
         vec3 p=mix(position,source,ink.y<0.?1.-enter*enter:k*k*k);
         p=mix(p,releasePose,leave*leave);
+        // One phase per feather/scale. The wing root never moves, while
+        // the tips beat independently and a glint chases the wave.
+        float wave=sin(ripple.x-time*13.);
+        p.y+=ripple.y*wave*enter*(1.-leave);
+        float settle=enter*(1.-leave*leave);
+        // Local joints are attached to the casting pose. They never move
+        // the ground mark, the paths of falling arrows or the damage zone.
+        if(joint.x>0.){
+          if(joint.x<1.5){
+            // Nested orrery wheels share an axle, with opposite gearing.
+            float sweep=(time-beat.y)*joint.z;
+            p.xy=turn(p.xy-vec2(0.,joint.y),sweep)+vec2(0.,joint.y);
+            p.z+=joint.w*sin(sweep)*p.x;
+          }else if(joint.x<2.5){
+            // Dragon: a travelling bend catches up with the crest and
+            // the jaw. Both sides draw in, pause at the pearl and part.
+            float arc=joint.z*10.-time*12.;
+            float neck=smoothstep(.68,1.,joint.z);
+            float pulse=settle*joint.z;
+            p.x+=joint.y*pulse*(.32*sin(arc)+.57*neck*leave);
+            p.y+=pulse*(.26*cos(arc)-.36*neck*leave);
+            p.z+=pulse*(.37*sin(arc-1.)-.16);
+          }else if(joint.x<3.5){
+            // A butterfly folds around its tilted body axis. The dash
+            // axis is normalised so its depth excursion is small.
+            float beatPhase=joint.w+time*21.;
+            float fold=(.64+.57*sin(beatPhase))*settle;
+            p.xy+=joint.yz*(cos(fold)-1.);
+            p.z-=length(joint.yz)*.057*sin(fold);
+          }else if(joint.x<4.5){
+            // Phoenix shoulder, elbow and wrist. Sweep and downstroke
+            // have different phases to give the stroke real depth.
+            float flap=sin(15.*time-joint.z);
+            float a=joint.y*settle*(.235*flap-.19*leave);
+            vec2 pivot=vec2(.22*joint.y,joint.w);
+            p.xy=turn(p.xy-pivot,a)+pivot;
+            p.z+=.23*abs(p.x)*cos(15.*time-joint.z)*settle;
+          }else{
+            // The overhead discharge coils share a vertical axis.
+            p.xz=turn(p.xz,joint.y*time);
+          }
+        }
         vec4 view=modelViewMatrix*vec4(p,1.);
+        vView=view.xyz;
         gl_Position=projectionMatrix*view;
         vInk=ink;vInk.y=abs(ink.y);
         // Dissolve the rear sector as the boom approaches a wall.
         vInk.z*=smoothstep(.75,2.65,-view.z)*smoothstep(0.,.54,enter)*(1.-smoothstep(.28,1.,leave));
-        gain=1.+.68*enter*(1.-smoothstep(0.,.33,leave));
+        // In a tight shoulder view, let the edges melt out before the
+        // viewport clips them. Keep projection and depth testing intact.
+        vec2 screen=abs(gl_Position.xy)/max(.08,gl_Position.w);
+        vInk.z*=1.-.84*smoothstep(.83,1.08,max(screen.x,screen.y));
+        float focus=1.-smoothstep(.04,.33,length(screen*vec2(1.55,1.)));
+        vInk.z*=1.-.52*focus*(1.-smoothstep(3.,7.,-view.z));
+        vInk.z*=duelClear(view.xyz);
+        sheen.x=1.+.37*enter*(1.-smoothstep(0.,.33,leave))
+          +min(1.,abs(ripple.y)*5.)*pow(max(0.,wave),8.)*.41;
+        sheen.y=dot(position,vec3(1.3,3.8,-.8))-time*10.7;
       }`,
     fragmentShader:`
       uniform vec3 mainTint,trimTint;
       uniform float power;
       varying vec4 vInk;
-      varying float gain;
+      varying vec3 vView;
+      varying vec2 sheen;
       void main(){
+        // A cut-metal response from the moving surface itself. Screen
+        // derivatives keep it valid after joint bending or Z stretching.
+        vec3 face=cross(dFdx(vView),dFdy(vView));
+        vec3 n=face*inversesqrt(max(1.e-16,dot(face,face)));
+        vec3 eye=vView*inversesqrt(max(.0001,dot(vView,vView)));
+        float bevel=1.-abs(dot(n,eye));
+        float light=abs(dot(n,vec3(.33,.67,.66)));
+        float polish=sin(sheen.y)*.5+.5;
+        float glint=polish*polish*polish*polish;
         float line=max(0.,1.-abs(vInk.w));
-        vec3 hue=mix(mainTint,trimTint,vInk.x);
-        vec3 rgb=hue*vInk.y*gain+vec3(.16,.18,.21)*max(0.,vInk.y-1.);
+        float edge=bevel*bevel;
+        float tint=clamp(vInk.x+(glint-.39)*.12+edge*.08,0.,1.);
+        vec3 hue=mix(mainTint,trimTint,smoothstep(.05,.96,tint));
+        float value=vInk.y*sheen.x*(.57+.4*light+.38*edge+.36*glint);
+        // Preserve the palette through the HDR pass. Only narrow glints
+        // exceed 1.0, with no additive white lift on broad facing facets.
+        value=value/(1.+.29*value);
+        vec3 rgb=hue*value+trimTint*(.09*glint+.12*edge)*min(1.,vInk.y);
+        // The ridge and the moving caustic can cross bloom threshold
+        // without whitening the main wing or the blade's shaded plane.
+        float crest=max(glint*.81,edge)*smoothstep(.92,1.79,vInk.y);
+        rgb+=(hue*1.06+vec3(.28,.23,.18))*crest;
         gl_FragColor=vec4(rgb,min(.98,power*vInk.z*line));
       }`
   });
@@ -48,10 +131,12 @@ function material(){
 }
 
 class Form{
-  constructor(){this.p=[];this.a=[];this.b=[];this.beat=[];this.ink=[];this.index=[]}
-  dot(p,from,to,beat,mix,intensity,alpha=1,edge=0){
+  constructor(){this.p=[];this.a=[];this.b=[];this.beat=[];this.ink=[];this.index=[];this.ripple=[];this.joint=[]}
+  dot(p,from,to,beat,mix,intensity,alpha=1,edge=0,phase=0,lift=0,mode=0,x=0,y=0,z=0){
     this.p.push(...p);this.a.push(...from);this.b.push(...to);
     this.beat.push(...beat);this.ink.push(mix,intensity,alpha,edge);
+    this.ripple.push(phase,lift);
+    this.joint.push(mode,x,y,z);
     return this.p.length/3-1;
   }
   // A ruled strip can have an arbitrary curved centreline and width.
@@ -67,6 +152,13 @@ class Form{
     const geo=new T.BufferGeometry();
     for(const [key,data] of Object.entries({position:this.p,source:this.a,releasePose:this.b,beat:this.beat,ink:this.ink}))
       geo.setAttribute(key,new T.Float32BufferAttribute(data,key==='ink'?4:3));
+    geo.setAttribute('ripple',new T.Float32BufferAttribute(this.ripple,2));
+    geo.setAttribute('joint',new T.Float32BufferAttribute(this.joint,4));
+    // The longest-lived facet owns the pool release time, including its
+    // quiet tail. This does not change the simulation's strike schedule.
+    let release=0;
+    for(let i=2;i<this.beat.length;i+=3)release=Math.max(release,this.beat[i]);
+    geo.userData.release=release;
     geo.setIndex(this.index);return geo;
   }
 }
@@ -85,13 +177,13 @@ function sword(f,angle,r,height,width,lean,start,hit,end,drop=false){
   };
   f.strip(12,(t,s)=>{
     const glow=sin(pi*t);
-    place(s*(.12+4.28*glow),t*.97,0,.11,1.65,.59*glow,s);
+    place(s*(.12+3.44*glow),t*.97,0,.035,1.41,.49*glow,s);
   });
   for(const s of [-1,1]){
     f.strip(3,(_,side,j)=>{
       const h=[0,.29,.63,.69][j],w=[0,.77,1,0][j];
       const face=side>0;
-      place(face?s*w:0,h,face?0:-.074,face?.03:.36,face?(s<0?.65:1.22):2.1,.91);
+      place(face?s*w:0,h,face?0:-.113,face?.02:.2,face?(s<0?.17:.76):2.1,.94);
     });
     f.strip(3,(_,side,j)=>{
       const h=[.65,.695,.716,.78][j],w=[.25,1.3,2.56,3.35][j];
@@ -114,12 +206,12 @@ function garden(f){
   for(let i=-3;i<=3;i++){
     const j=Math.abs(i),a=i*.49;
     sword(f,a,1.6+.17*j,3.56-j*.39,.135,.32,.294+j*.012,.38+j*.019,.92+.031*j);
-    for(let n=0;n<4;n++)f.strip(8,(t,s)=>{
+    for(let n=0;n<3;n++)f.strip(8,(t,s)=>{
       const q=a+(n-1.5)*.11+.22*t,r=.49+2.47*t;
       const h=.04+3.04*(1-.11*n)*t*t;
-      const w=.043*s*sin(pi*t);
+      const w=.029*s*sin(pi*t);
       f.dot(polar(q,r,h,w),polar(q,r*.22,.58+t,w),polar(q+.23,r,h+.73,w),
-        [.362+.073*t,.455+.076*t,.692+.16*t],n%3===0?.85:.13,2.42,.79);
+        [.362+.073*t,.455+.076*t,.692+.16*t],n===0?.85:.13,1.96,.69);
     });
   }
 }
@@ -179,11 +271,11 @@ function crossing(f){
   }
 }
 
-// A fan of primary feathers opens around the archer and follows the shot.
-// Ribs and interleaving vanes follow distinct curves rather than a flat quad.
+// A translucent wake peels off the primary feathers just after release,
+// folding behind the arrow as the phoenix opens at the impact point.
 function pinions(f){
-  for(const s of [-1,1])for(let i=0;i<12;i++){
-    const u=i/11;
+  for(const s of [-1,1])for(let i=0;i<7;i++){
+    const u=i/6;
     for(let rib=0;rib<2;rib++)f.strip(16,(t,k)=>{
       const curl=sin(t*pi),edge=(rib?.018:.088+.147*t)*curl*k;
       const x=s*(.27+t*(3.55-1.24*u)+.34*curl-edge*(.71-u));
@@ -191,17 +283,27 @@ function pinions(f){
       const z=.2+.38*curl-.57*t*t+.58*u+.28*rib*edge;
       const lag=.039*u+.018*t;
       f.dot([x,y,z],[.33*x,.56*y,z-.71],[.25*x,.7*y+.56,3.2+.74*t],
-        [lag,.117+lag,.45+.04*u],rib?.95:.72-t*.68,rib?2.38:1.38,rib?.91:.91,rib?0:k*.58);
+        [.104+lag,.204+lag,.45+.04*u],rib?.95:.72-t*.68,rib?1.81:1.21,rib?.7:.27,rib?0:k);
     });
   }
 }
 
-const recipes={garden,fault,crossing,pinions,...decreeForms(sword,polar)},forms=new Map();
+const recipes={garden,fault,crossing,pinions,...decreeForms(sword,polar),...stormForms(polar)},forms=new Map();
+const crests=crestForms(polar);
 export function apparition(fx,kind,pos,yaw,duration,tone,trim,strength=1,span=1,pitch=0){
   if(!forms.has(kind)){
-    const form=new Form();recipes[kind](form);forms.set(kind,form.finish());
+    const form=new Form();
+    // Transparent facets are painted in index order. Mirror butterflies
+    // should emerge from the cuts, and the wing should obscure its wake.
+    const front=kind==='lunar'||kind==='crossing'||kind==='pinions';
+    if(front)recipes[kind](form);
+    crests[kind]?.(form);
+    if(!front)recipes[kind](form);
+    forms.set(kind,form.finish());
   }
-  const e=fx.mesh('wild-form-'+kind,forms.get(kind),material,duration,(k,m,t)=>{
+  const geo=forms.get(kind);
+  const life=strength>0?Math.max(duration,geo.userData.release):duration;
+  const e=fx.mesh('wild-form-'+kind,geo,material,life,(k,m,t)=>{
     m.material.uniforms.time.value=t;
   },{order:8});
   const m=e.m,u=m.material.uniforms;

@@ -1,14 +1,20 @@
 import {Vector3} from 'three';
 import {TOWERS} from '../sim/map.js';
 import {unitY,shared} from '../render/terrain.js';
+import {mats,fadeMats} from '../render/archkit.js';
 import {heroAssets} from '../render/hero.js';
 import {settings} from '../game/settings.js';
 import {el} from '../ui/dom.js';
 import {Arena,STEP,dist} from './arena.js';
 import {Actors} from './actors.js';
+import {Battlefield} from './battlefield.js';
+import {SkillField} from './skill-field.js';
+import {edgeTint} from './contact.js';
 import {PERCHES,Realm} from './realm.js';
 import {Pilot} from './pilot.js';
 import {WildHud} from './hud.js';
+import {Curtain} from './curtain.js';
+import {entrance} from './verdict.js';
 import {Sanctuary} from './sanctuary.js';
 import {Wyrm} from './wyrm.js';
 import {Beacons} from './beacons.js';
@@ -17,7 +23,9 @@ import {Fauna} from './fauna.js';
 import {beastForm} from './fauna-art.js';
 import {Highlands} from './highlands.js';
 import {DisplayStep} from './beat.js';
-import {sweep,impact,footstep} from './foley.js';
+import {ContactClock} from './contact-clock.js';
+import {setDuelView} from '../render/duel-view.js';
+import {footstep,wildSound,listenArrows} from './foley.js';
 import {flourish,prepareStroke} from './calligraphy.js';
 
 export class Expedition {
@@ -30,7 +38,7 @@ export class Expedition {
       fog:q.fowOn.value,dead:q.dead.value,flash:q.flash.value,wonders:w.wonders.visible,
       occ:shared.occ.value.map(v=>v.clone())};
     this.focus=new Vector3();
-    this.hero='jianchen';this.free=true;this.initialSky=w.themeKey;
+    this.hero='jianchen';this.free=false;this.initialSky=w.themeKey;
     this.difficulty=({novice:'novice',hard:'hard',legend:'hard',master:'hard'})[settings.last.diff]||'normal';
     this.pilot=new Pilot(this);this.root.classList.toggle('touch',this.pilot.touch);
     this.phase='load';
@@ -47,10 +55,22 @@ export class Expedition {
       st.fog(null,0);st.pipe.u.dead.value=st.pipe.u.flash.value=0;
       for(const o of shared.occ.value)o.w=0;
       w.clearTowers();w.wonders.visible=true;
+      // The lanterns and parapets share the existing tower sightline pass.
+      // They stay in their static batches. Restore lobby materials on exit.
+      const fade=fadeMats();
+      const swaps=new Map(Object.entries(mats()).map(([name,mat])=>[mat,fade[name]]));
+      this.landmarks=new Map();
+      for(const mesh of w.landmarks.children){
+        const mat=swaps.get(mesh.material);
+        if(mat){this.landmarks.set(mesh,mesh.material);mesh.material=mat}
+      }
       TOWERS.forEach((o,id)=>w.addTower({...o,id,hp:1,maxHp:1}));
       this.map=st.mapShot();
       for(const id of ['jianchen','lingxiao','yueying','zhuguang','zhenyue','leisun']){
-        await tick();if(this.dead)return;heroAssets(id,0);
+        await tick();if(this.dead)return;
+        // Upload one hand-painted face atlas per loading frame. A group
+        // moving into view together no longer uploads all six at contact.
+        st.r.initTexture(heroAssets(id,0).tex.face);
       }
       // Prepare the heavier rigs while the loading screen is still up.
       for(const kind of ['wolf','golem','bird']){
@@ -63,6 +83,8 @@ export class Expedition {
       this.actors.frame(.001);
       this.actors.prepareEcho();
       prepareStroke(st.vfx);
+      this.field.warm();
+      this.skills.warm();
       try{st.vfx.prewarm(()=>st.pipe.render(st.scene,st.cam))}
       finally{st.vfx.clear()}
       this.select();
@@ -80,7 +102,14 @@ export class Expedition {
       if(!this.dead)this.map=this.st.mapShot();
     }finally{this.switching=false}
   }
+  closeCurtain(){
+    this.curtain?.dispose();this.curtain=null;
+  }
   clearWorld(){
+    this.closeCurtain();
+    setDuelView(null,null);
+    this.skills?.dispose();
+    this.field?.dispose();
     this.fauna?.dispose();this.highlands?.dispose();
     this.actors?.dispose();this.realm?.dispose();this.sanctuary?.dispose();this.beacons?.dispose();this.wyrm?.dispose();
   }
@@ -90,7 +119,7 @@ export class Expedition {
       const m=this.sim.me;
       if(m.hero!==this.hero){
         this.actors.remove(this.actors.map.get(m.id));
-        m.hero=this.hero;m.aim=this.hero==='zhuguang';m.yaw=m.aim?-.08:-.58;
+        m.hero=this.hero;m.aim=this.hero==='zhuguang'||this.hero==='leisun';m.yaw=m.aim?-.08:-.58;
         this.actors.add(m);
       }
       return;
@@ -100,18 +129,21 @@ export class Expedition {
     this.st.vfx.clear();this.st.ft.length=0;
     const sim=this.sim=new Arena({hero:this.hero,difficulty:this.difficulty,free:preview||this.free,
       floor:unitY,perches:PERCHES,emit:e=>this.event(e)});
-    if(preview){sim.me.yaw=this.hero==='zhuguang'?-.08:-.58;sim.me.aim=this.hero==='zhuguang'}
+    if(preview){sim.me.aim=this.hero==='zhuguang'||this.hero==='leisun';sim.me.yaw=sim.me.aim?-.08:-.58}
     this.fauna=preview||!this.free?null:new Fauna(this.st,sim);
     this.highlands=this.fauna?new Highlands(this.st,sim):null;
     this.realm=new Realm(this.st,sim);
     this.sanctuary=new Sanctuary(this.st,sim,this.realm.shoulder);
     this.beacons=new Beacons(this.st,sim);
     this.wyrm=new Wyrm(this.st,sim);
-    this.actors=new Actors(this.st,sim);
+    this.field=new Battlefield(this.st,sim,this.realm.petals,this.app.audio);
+    this.skills=new SkillField(this.st,sim);
+    this.actors=new Actors(this.st,sim,this.field);
     this.pilot.reset();this.lag=0;this.elapsed=0;
-    this.display=new DisplayStep();this.accent=0;
+    this.display=new DisplayStep();this.tempo=new ContactClock();
   }
   select(){
+    this.app.audio.primeTheatre();
     this.phase='select';this.pilot.clear();this.pilot.unlock();
     shared.occ.value[1].w=0;
     this.setup(true);this.hud.select();
@@ -124,11 +156,35 @@ export class Expedition {
     const {r,pipe,cam,scene}=this.st,previous=r.getRenderTarget();
     try{
       r.setRenderTarget(pipe.main);
-      const actor=this.actors.map.get(this.sim.me.id);
-      for(const root of [actor.root,this.highlands?.root,this.st.world.salute]){
-        if(root)r.compile(root,cam,scene);
+      // A different kit can be completely outside the starting frustum.
+      // Prime each distinct loadout once, without touching live poses.
+      const kits=new Set(),roots=[];
+      for(const a of this.actors.map.values()){
+        if(kits.has(a.u.hero))continue;
+        kits.add(a.u.hero);
+        roots.push(a.root);
       }
+      // The hidden supply can become visible during a duel. Link its lit,
+      // unlit and instanced variants against the *real* colour target.
+      roots.push(this.highlands?.root,this.st.world.salute,this.beacons.root);
+      return Promise.all(roots.filter(Boolean).map(root=>r.compileAsync(root,cam,scene)));
     }finally{r.setRenderTarget(previous)}
+  }
+  async waitForScene(){
+    // Shader compilation doesn't wait for the first draw to upload
+    // skeletons, skins and shadow geometry. Poll a single GPU fence while
+    // loading, without a blocking gl.finish() or advancing arena time.
+    const gl=this.st.r.getContext();
+    const fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);
+    if(!fence)return;
+    gl.flush();
+    const until=performance.now()+950;
+    try{
+      do{
+        await new Promise(done=>requestAnimationFrame(done));
+      }while(!this.dead&&performance.now()<until&&
+        gl.clientWaitSync(fence,0,0)===gl.TIMEOUT_EXPIRED);
+    }finally{gl.deleteSync(fence)}
   }
   async start(checkpoint=null){
     if(this.phase!=='select'&&this.phase!=='end')return;
@@ -141,10 +197,26 @@ export class Expedition {
       this.setup(false);
       this.st.cam.fov=56;this.pilot.camera(STEP);
       this.st.r.shadowMap.needsUpdate=true;
+      this.render(.001,true);
+      await this.prepareEncounter();
+      if(this.dead)return;
+      // Allocate the radar and the nameplate canvas under the loading
+      // screen. Render once with ordinary visibility before enabling
+      // input, so the first combat tick isn't also the first HUD upload.
+      const curtain=this.root.querySelector('.wLoad');
+      this.hud.play();
+      if(curtain){
+        curtain.style.zIndex='100';
+        this.root.append(curtain);
+      }
+      this.hud.frame(0);
+      await new Promise(done=>requestAnimationFrame(done));
+      if(this.dead)return;
       this.render(.001);
-      this.prepareEncounter();
-      this.hud.play();this.phase='play';
-      this.app.audio.unlock();this.app.audio.music(this.free?'lobby':'battle');
+      await this.waitForScene();
+      if(this.dead)return;
+      curtain?.remove();this.phase='play';
+      this.app.audio.unlock();this.app.audio.music(this.free?'explore':'battle');
       if(checkpoint)retryBoss(this.sim,checkpoint);
       this.app.audio.setHeat(.1);this.app.lastT=performance.now();
     }catch(e){this.error(e)}
@@ -152,108 +224,136 @@ export class Expedition {
   pause(){
     if(this.phase!=='play')return;
     this.phase='pause';this.pilot.clear();this.pilot.unlock();this.hud.pause();
+    this.app.audio.pause(true);
   }
   recover(){
     if(this.phase!=='end'||!this.sim.returnToCamp())return;
+    this.closeCurtain();
     const actor=this.actors.map.get(this.sim.me.id);
     if(actor)this.actors.remove(actor);
-    this.display=new DisplayStep();this.pilot.reset();this.lag=0;
-    this.hud.play();this.phase='play';this.pilot.lock();
+    this.display=new DisplayStep();this.tempo=new ContactClock();this.pilot.reset();this.lag=0;
+    this.hud.play(true);this.phase='play';this.pilot.lock();
     this.hud.say('回到营地 · 已保留探索进度');
-    this.app.audio.music('lobby');this.app.lastT=performance.now();
+    this.app.audio.music('explore');this.app.lastT=performance.now();
   }
   resume(lock=true){
     if(this.phase!=='pause')return;
     this.phase='play';this.hud.resume();if(lock)this.pilot.lock();
+    this.app.audio.pause(false);
     this.app.lastT=performance.now();
   }
   event(e){
     const own=e.u===this.sim.me;
-    if(own&&e.type==='hit'&&!e.arrow){
-      this.pilot.impact(e.heavy?.88:.36,e.combo%2?1:-1);
-      if(e.combo&&!e.target.guard){
-        // Short hit emphasis without slowing pointer input or camera damping.
-        this.accent=Math.max(this.accent,e.counter?.079:e.heavy?.044:.018);
-      }
+    if(own)this.tempo.contact(e);
+    if(own&&e.type==='hit'&&!e.blocked){
+      const full=e.riposte||e.counter||e.broke;
+      // One impulse per swing even when a cleave strikes a whole crowd.
+      // Projectile hits get a lighter shoulder cue. Camera tracking uses
+      // wall time throughout, including the freeze on a guard break.
+      if(!e.arrow||e.projectile||full)
+        this.pilot.impact(full?.95:e.arrow?.21:e.heavy?.83:.32,e.combo?(e.combo%2?1:-1):0);
     }
-    if(own&&e.type==='ult')this.pilot.impact(.67);
+    if(own&&e.type==='ult')this.pilot.impact(.38);
+    if(own&&e.type==='pulse'&&e.last&&e.hits)this.pilot.impact(.96);
     if(own&&['parry','perfect','finisher'].includes(e.type)){
       this.pilot.impact(e.type==='finisher'?1:.71);
-      this.accent=Math.max(this.accent,e.type==='parry'?.088:e.type==='perfect'?.114:.081);
     }
     this.fauna?.event(e);
-    this.realm.event(e);
-    flourish(this.st.vfx,this.sim,e);
+    this.field.event(e);
+    this.skills.event(e);
+    this.realm.standards.event(e,edgeTint[this.sim.me.hero]);
+    if(e.type!=='pulse'||own||dist(this.sim.me,e)<13||this.actors.inShot(e,8))
+      flourish(this.st.vfx,this.sim,e);
     this.highlands?.event(e);
     this.sanctuary.event(e);this.beacons.event(e);this.wyrm.event(e);this.actors.event(e);this.hud.event(e);
-    const a=this.app.audio;
-    if(e.type==='roar'){a.music('battle');this.pilot.target=e.u}
-    if(e.type==='death'&&e.u.boss)a.music('lobby');
-    if(!a.x||a.x.state!=='running')return;
-    const d=dist(e,this.sim.me),v=.7/(1+(d/7)**2),t=a.x.currentTime;
-    if(d>30)return;
-    switch(e.type){
-      case 'gate': a.bell(t,69+e.index*3,.145,.68,'sfx');break;
-      case 'windWin':case 'tame':
-        [64,71,76,80,83].forEach((n,i)=>a.bell(t+i*.082,n,.115,1.4,'sfx'));break;
-      case 'aggro':
-        a.nz(t,.62,470,.16,'sfx','lowpass',2,105);a.tone(t,129,48,.58,.044,'triangle');break;
-      case 'prowl':
-        a.nz(t,e.cast.duration*.8,210,.105,'sfx','bandpass',1,1080);
-        a.tone(t,196,416,e.cast.duration,.035);break;
-      case 'maul':a.impact(({wolf:'ice',bird:'thunder',golem:'rock'})[e.u.kind],t,v*.62);break;
-      case 'seal':case 'arrived':
-        [69,76,81,88].forEach((n,i)=>a.bell(t+i*.105,n,.105,1.4,'sfx'));break;
-      case 'roar':case 'fury':
-        a.nz(t,1.48,170,.29,'sfx','lowpass',1.8,620);a.tone(t,110,38,1.1,.31);break;
-      case 'warn':a.tone(t,142,411,e.cast.duration,.053);break;
-      case 'impact':case 'crash':a.impact('boom',t,.44);break;
-      case 'perfect':a.bell(t,95,.27,1,'sfx');break;
-      case 'arts':
-        if(own)a.cast({hero:{id:e.u.hero}},{slot:1},t,.36);
-        a.tone(t,245,59,.47,v*.32);a.nz(t,.44,760,v*.32,'sfx','bandpass',1.15,2800);break;
-      case 'lift':a.nz(t,.91,300,.16,'sfx','bandpass',1,1380);break;
-      case 'finisher':
-        a.drum(t,88,.43*v,.39,'sfx');a.bell(t+.03,81,.13*v,.77,'sfx');break;
-      case 'hit':
-        a.setHeat(.92);
-        if(e.combo&&(own||e.target===this.sim.me))impact(a,e,t,v);
-        else if(a.ok('wild-hit-'+e.u.id,.032))a.impact(e.heavy?'boom':'sword',t,v*.65);
-        break;
-      case 'shot': a.pluck(59,t,v*.55,'sfx');a.nz(t,.13,1800,v*.18,'sfx','bandpass',1,5500);break;
-      case 'swing':
-        sweep(a,e,t,v);break;
-      case 'dash':
-        a.nz(t,.185,720,v*.48,'sfx','bandpass',1.3,4690);
-        a.nz(t+.154,.115,1250,v*.21,'sfx','lowpass',1,125);break;
-      case 'hook':
-        a.nz(t,.24,320,v*.38,'sfx','bandpass',1.7,3100);break;
-      case 'parry':case 'guard': a.bell(t,e.type==='parry'?87:74,v*.56,.64,'sfx');break;
-      case 'heal':case 'loot':a.bell(t,81,v*.35,.48,'sfx');a.bell(t+.085,88,v*.3,.64,'sfx');break;
-      case 'land':a.tone(t,125,40,.11,v*.28);break;
-      case 'ult': {
-        const tone=({jianchen:72,lingxiao:50,yueying:81,zhuguang:69})[e.u.hero]||60;
-        a.bell(t,tone,v*.34,.87,'sfx');
-        a.nz(t,.23,290,v*.28,'sfx','bandpass',1.43,2900);
-        break;
+    if(e.type==='roar')this.pilot.target=e.u;
+    wildSound(this,e);
+  }
+  // Use the actual stage on demand, preserving the whole pick screen and the
+  // preview actor. No invented sim.over, score, rewards or fight clock.
+  previewFinale(won,id=this.curtain?.pose.id??this.sim.me.hero){
+    if(this.switching||this.dead||!['select','showcase'].includes(this.phase))return;
+    if(this.phase==='select'){
+      this.picker=this.root.querySelector('.wPick');
+      this.phase='showcase';
+      this.app.audio.unlock();
+    }
+    try{
+      if(this.curtain?.won!==won||this.curtain.pose.id!==id){
+        this.closeCurtain();
+        this.curtain=new Curtain(this,won,id);
       }
-      case 'pulse': {
-        const deep=e.u.hero==='lingxiao'||e.u.hero==='zhenyue';
-        const f=deep?61:e.u.hero==='zhuguang'?82:e.u.hero==='yueying'?158:115;
-        a.drum(t,f,v*(e.last?.58:.32),deep?.47:.215,'sfx');
-        a.nz(t,e.last?.22:.13,f*37,v*.37,'sfx','bandpass',1.29,f*2.3);
-        if(e.last&&e.hits)a.impact(deep?'thunder':e.u.hero==='zhuguang'?'rock':'ice',t,v*.54);
-        break;
+      this.openCurtain();
+    }catch(e){
+      console.warn('Hero showcase unavailable',e);
+      this.leaveFinale();
+    }
+  }
+  leaveFinale(){
+    if(this.phase!=='showcase')return;
+    this.closeCurtain();
+    this.phase='select';
+    this.root.replaceChildren(this.picker);
+    this.app.audio.music('lobby');
+    this.picker.querySelector('.wpFinale').focus({preventScroll:true});
+    this.picker=null;
+  }
+  replayCurtain(){
+    if(this.phase!=='end'||!this.curtain)return;
+    this.phase='finish';this.revealAt=0;
+    this.openCurtain(true);
+  }
+  openCurtain(replay=false){
+    const now=performance.now();
+    this.curtain.begin(now);
+    this.curtain.render(now,true);
+    // Time the performance from the first presented frame, after shader setup.
+    if(replay||this.phase==='showcase')this.app.audio.music(this.curtain.won?'sunrise':'eclipse',1.58);
+    this.curtain.startTime=performance.now();
+    this.revealAt=this.curtain.startTime+this.curtain.duration*1000;
+    entrance(this);
+  }
+  reveal(skip=true){
+    if(this.phase!=='finish')return;
+    if(this.curtain){
+      const now=performance.now();
+      if(skip)this.curtain.settle(now);
+      this.curtain.render(now,true);
+    }
+    this.phase='end';this.hud.end();
+  }
+  finishFrame(){
+    try{
+      const now=performance.now();
+      if(this.phase==='showcase'){
+        this.curtain.render(now,now>=this.revealAt);
+        return;
       }
-      case 'death':if(e.killer===this.sim.me)a.bell(t,76,.3,1.2,'sfx');break;
+      if(this.phase==='end'){this.curtain?.render(now,true);return}
+      if(!this.curtain)this.curtain=new Curtain(this);
+      if(this.curtain.startTime===null){
+        if(this.curtain.calm)this.reveal();
+        else if(now>=this.revealAt)this.openCurtain();
+        else if(!this.curtain.warmed&&this.revealAt-now<1470){
+          this.curtain.warmed=true;this.curtain.warm();
+        }
+      }else if(now>=this.revealAt)this.reveal(false);
+      else this.curtain.render(now);
+    }catch(e){
+      // Retain the illustrated report and all exits on constrained GPU contexts.
+      console.warn('Hero podium unavailable',e);
+      if(this.phase==='showcase'){this.leaveFinale();return}
+      this.closeCurtain();this.phase='end';this.hud.end();
     }
   }
   frame(ms){
     if(this.dead||this.phase==='load'||this.phase==='launch'||this.phase==='failed'||this.phase==='pause')return;
     try{
+      if(this.phase==='finish'||this.phase==='end'||this.phase==='showcase'){
+        this.finishFrame();return;
+      }
       const step=Math.min(ms/1000,.1);
-      const dt=step-.54*Math.min(step,this.accent||0);
-      this.accent=Math.max(0,(this.accent||0)-step);
+      const dt=this.tempo.advance(step);
       if(ms<300)this.st.measure(ms);
       this.elapsed+=dt;
       if(this.phase==='play'){
@@ -264,32 +364,40 @@ export class Expedition {
         }
         if(!this.sim.over){this.display.present(this.lag/STEP);this.sampling=true}
         this.pilot.camera(step);
+        listenArrows(this);
+        this.app.audio.cast?.rest(this.sim.me);
         if(this.sim.over){
           this.phase='finish';this.elapsed=0;this.pilot.unlock();this.pilot.clear();
-          this.app.audio.music(this.sim.over.win?'win':'lose');
+          this.app.audio.music(this.sim.over.win?'sunrise':'eclipse');
+          this.revealAt=this.hud.finish();
         }
       }else if(this.phase==='select'){
         const c=this.st.cam,p=this.sim.me,a=2.39+.07*Math.sin(this.elapsed*.29),s=Math.sin(a),f=Math.cos(a);
-        const d=3.45;
-        c.near=.08;c.fov=43;c.position.set(p.x-d*s-f*.94,p.y+1.35,p.z-d*f+s*.94);
-        c.lookAt(p.x-f*.94,p.y+1.07,p.z+s*.94);c.updateProjectionMatrix();c.updateMatrixWorld();
+        const zoom=this.previewFrame?.(this,dt,a-Math.PI)??0;
+        const shoulder=this.hero==='yueying'?1.19:this.hero==='zhenyue'?1.53:1.32;
+        const d=3.45-1.71*zoom,aim=1.07+(shoulder-1.07)*zoom;
+        // Keep the actor beneath the same column through the dolly and on ultrawide screens.
+        const pan=d*.154*Math.min(c.aspect,2.46);
+        c.near=.08;c.fov=43;c.position.set(p.x-d*s-f*pan,p.y+aim+.28-.19*zoom,p.z-d*f+s*pan);
+        c.lookAt(p.x-f*pan,p.y+aim,p.z+s*pan);c.updateProjectionMatrix();c.updateMatrixWorld();
         shared.occ.value[0].set(p.x,p.y-.8,p.z,1);
-      }else if(this.phase==='finish'){
-        if(this.elapsed>.86){this.phase='end';this.hud.end()}
       }else return;
       this.render(dt);
-      this.app.audio.frame(dt,null);
-      if(this.phase==='play'||this.phase==='finish')this.hud.frame(dt);
+      this.app.audio.frame(step,null,this.phase==='play'?this.sim:null);
+      if(this.phase==='play')this.hud.frame(dt);
+      // A skip on this first frame must still land on the live podium.
+      if(this.phase==='finish')this.finishFrame();
     }catch(e){this.error(e)}
     finally{if(this.sampling){this.display.restore();this.sampling=false}}
   }
-  render(dt){
+  render(dt,prime=false){
     const m=this.sim.me;
     this.focus.set(m.x,m.y,m.z);
-    this.realm.frame(dt);this.sanctuary.frame(dt);this.beacons.frame(dt);this.wyrm.frame(dt);
+    this.field.frame(dt);this.skills.frame(dt);this.realm.frame(dt);this.sanctuary.frame(dt);this.beacons.frame(dt);this.wyrm.frame(dt);
     this.fauna?.frame(dt,this.phase==='launch');
     this.highlands?.frame(dt);
-    this.actors.frame(dt);
+    this.actors.cast=this.app.audio.cast;
+    this.actors.frame(dt,this.pilot.target,prime);
     const actor=this.actors.map.get(m.id),a=this.app.audio;
     if(actor?.motion.sole&&this.phase==='play'&&a.x?.state==='running'){
       footstep(a,m,actor.motion.sole.side);
@@ -298,6 +406,8 @@ export class Expedition {
   }
   dispose(){
     this.dead=true;this.pilot.dispose();this.clearWorld();
+    this.landmarks?.forEach((mat,mesh)=>{mesh.material=mat});
+    this.landmarks?.clear();
     this.root.remove();
     const st=this.st,c=st.cam,b=this.before,q=st.pipe.u;
     st.vfx.clear();st.world.clearTowers();st.world.wonders.visible=b.wonders;

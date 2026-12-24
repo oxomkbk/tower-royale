@@ -1,6 +1,6 @@
 /** The home has an illustrated cover and an opt-in live view of the last party. */
 import { el, add, btn } from './dom.js';
-import { ui } from './icons.js';
+import {sign as icon,modeEmblem,navigate,edging} from './court-menu.js';
 import { portrait } from './portrait.js';
 import { HEROES } from '../data/heroes.js';
 import { MODES, DIFFICULTY } from '../data/rules.js';
@@ -11,11 +11,12 @@ import { cameraIcon } from '../game/photography.js';
 import { Tour } from './tour.js';
 import { Pavilion } from '../render/pavilion.js';
 
-const badges = { classic: 'sword2', quick: 'haste', training: 'target', spectate: 'eye', custom: 'gear' };
-const sub = {classic:'5v5  ·  三路推塔',quick:'5v5  ·  双倍成长',training:'自由演练',spectate:'AI 全景观战',custom:'自选阵容与规则'};
-const duration = {classic:'约 12 分钟',quick:'约 9 分钟',training:'不限时',spectate:'可变速',custom:'自定义'};
-const icon = (g) => `<i class="ico" style='background-image:${ui(g, '#ffefc7', '#dbb370')}'></i>`;
-const cube = '<svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="1.4" fill="none"><path d="M12 2 22 7.4V17L12 22 2 17V7.4ZM2 7.4l10 5.2 10-5.2M12 12.6V22M7 4.7l10 5.2"/></svg>';
+const sub = {classic:'5v5 三路推塔　·　12 分钟',quick:'5v5 双倍成长　·　9 分钟',training:'木桩演练　·　重置冷却',spectate:'十人 AI 对战　·　自由视角',custom:'自选英雄阵容与对战规则'};
+const duration = {classic:'约 12 分钟',quick:'约 9 分钟',training:'不限时',spectate:'可变速',custom:'自选阵容'};
+const scenery={
+  classic:['aurora','#106a68'],quick:['sunset','#9e442c'],training:['dawn','#4b6787'],
+  spectate:['star','#514a92'],custom:['sakura','#88446d']
+};
 const rim = '<svg class="rim" viewBox="0 0 64 64" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="32" cy="32" r="26"/><path d="M2 32A30 30 0 0 1 25 3M39 3A30 30 0 0 1 62 32M2 32A30 30 0 0 0 25 61M39 61A30 30 0 0 0 62 32M32 0l4 5-4 4-4-4zM32 64l4-5-4-4-4 4z"/></svg>';
 
 export class Home {
@@ -30,7 +31,7 @@ export class Home {
     this.build();
   }
   build(){
-    const r = this.root = el('div#home'), A = this.app;
+    const r = this.root = el('div#home','courtHome'), A = this.app;
     A.ui.append(r);
     const l = records(), wins = l.filter(x=>x.win).length;
     const top = el('div','harbor');
@@ -40,29 +41,38 @@ export class Home {
     add(top, profile, el('span','sp'), ...options.map(([g,k,n])=>btn(icon(g),'option',()=>A.panels.show(k),n)));
     const name = el('h1','nameplate','<span>苍澜</span><span>神域</span><small>山河永镇</small>');
     const strap = el('div','verse','山河为局<i></i>五方争锋');
-    const menu = el('div','choices');
+    const menu = el('div','choices','',{role:'group','aria-label':'选择对战模式'});
+    const choose=key=>{this.mode=key;this.sync()};
     this.ms = Object.values(MODES).map(m=>{
-      const b = btn(`<span class="sigil">${icon(badges[m.key])}</span><span class="modeText"><b>${m.name}</b><small>${sub[m.key]}</small></span><em>${duration[m.key]}</em><i class="choiceGem"></i>`, 'modeCard', ()=>{
-        if (this.mode===m.key) this.go();
-        else { this.mode=m.key; this.sync(); }
-      },m.desc);
+      const b = btn(`<span class="sigil">${icon(m.key)}</span><span class="modeText"><b>${m.name}</b><small>${sub[m.key]}</small></span><em>${duration[m.key]}</em><i class="choiceGem"></i>${modeEmblem(m.key)}`,
+        'modeCard',()=>this.mode===m.key?this.go():choose(m.key));
+      b.setAttribute('aria-label',m.name);
+      const [view,ink]=scenery[m.key];
+      b.style.setProperty('--ink',ink);
+      const stamp=el('i','modeVista','',{'aria-hidden':true});
+      stamp.style.backgroundImage=`url("${import.meta.env?.BASE_URL||'./'}assets/gallery/sky/${view}.webp")`;
+      b.prepend(stamp);
+      b.title=m.desc;
       b.k=m.key;
       menu.append(b);
       return b;
     });
-    this.df=el('div','difficulty','<span>AI 难度</span>');
+    navigate(menu,this.ms,b=>choose(b.k));
+    this.df=el('div','difficulty','<span>AI 难度</span>',{role:'group','aria-label':'AI 难度'});
     for (const d of Object.values(DIFFICULTY)) {
       const b=btn(d.name,'',()=>{settings.last.diff=d.key; this.sync()});
       b.k=d.key;
       this.df.append(b);
     }
+    navigate(this.df,[...this.df.querySelectorAll('button')],b=>b.click());
     this.start=btn('<span>开始对战</span>','cta big',()=>this.go());
+    this.start.append(el('i','cmHighlight','',{'aria-hidden':true}));
     add(menu,this.df,this.start);
     const nav=el('nav','voyage');
     for (const [n,g,key] of [['英雄','people','heroes'],['装备','i_sword','items'],['训练营','target','training'],['战绩','chart','stats'],['操作','hand','keys']]) {
       nav.append(btn(`${icon(g)}<span>${n}</span>`,'',()=>{if(key==='training'){this.mode=key;this.go()} else A.panels.show(key)}));
     }
-    this.view=btn(cube+'<span>英雄展台</span>','displayMode',()=>this.toggle());
+    this.view=btn(icon("view")+'<span>英雄展台</span>','displayMode',()=>this.toggle());
     this.view.setAttribute('aria-pressed','false');
     this.travel=btn('<svg viewBox="0 0 26 22" width="22" height="18" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1 18 9 4l9 14zm11-9 4-6 9 15h-8M6 10l3 1 2-3"/><circle cx="22" cy="4" r="2"/></svg><span>山河巡游</span>','displayMode valley',()=>this.startTour(),'山河巡游');
     this.view.setAttribute('aria-label','英雄展台');
@@ -72,14 +82,12 @@ export class Home {
       if (i%4===0) e.className='fallingLeaf';
       mote.append(e);
     }
-    const fly=btn(cameraIcon+'<span>自由摄影　O</span>','displayMode flight',()=>this.app.photo.enter(),'自由摄影 (O)');
-    const wild=btn(`<svg viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-      <path d="M28 1 54 28 28 55 2 28Z M9 29 28 9 47 29" opacity=".5"/>
-      <path d="M11 34 25 15 38 36 50 32M21 36 37 22 46 33M16 40Q21 35 37 39L32 43 39 43"/>
-      <circle cx="32" cy="16" r="3" fill="currentColor" stroke="none"/></svg>
-      <span><small>3D 模式　·　第三人称</small><strong>云巅逐鹿</strong></span><i>›</i>`,
+    const fly=btn(cameraIcon+'<span>自由摄影</span>','displayMode flight',()=>this.app.photo.enter(),'自由摄影 (O)');
+    const wild=btn(`${edging}<span><small>3D　第三人称</small><strong>云<b>巅</b>逐鹿</strong><em>二十人逐鹿　·　自由探索</em></span>${icon('right')}`,
       'wildGate',()=>{ if(!this.leaving) A.enterWild() },'3D 模式 · 云巅逐鹿');
-    add(r,el('div','splashArt'),mote,el('div','wash'),top,add(el('div','wordmark'), name, strap),menu,nav,add(el("div","sceneOptions"),this.view,this.travel,fly),wild);
+    fly.append(el('kbd','','O'));
+    add(r,el('div','splashArt'),mote,el('div','wash'),top,add(el('div','wordmark'),name,strap),wild,menu,
+      add(el('div','cmDock'),nav,add(el("div","sceneOptions"),this.view,this.travel,fly)));
     this.sync();
   }
   sync(){

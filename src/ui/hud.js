@@ -1,7 +1,9 @@
+import {skillArt} from './battle-ability.js';
+import {addNeedle, crown, impactBar} from './battle-ornaments.js';
 /** In-match interface. Reads simulation state every frame and only touches the DOM on change. */
 import { el, add, btn, mmss, k, set } from './dom.js';
 import { Overlay } from './overlay.js';
-import { emblem } from './ornament.js';
+import { battleFinale } from './battle-award.js';
 import { Minimap } from './minimap.js';
 import { Shop } from './shop.js';
 import { skillIcon, itemIcon, spellIcon, buffIcon, ui, svg } from './icons.js';
@@ -13,6 +15,49 @@ import { settings, save, keyLabel } from '../game/settings.js';
 import { unitY } from '../render/terrain.js';
 import { GROUPS } from './panels.js';
 const bg = (u) => `background-image:${u}`, face = (h) => `background-image:url(${portrait(h.hero.id, h.skin)})`, MULTI = { 2: '二连击破', 3: '三连决胜', 4: '四连超凡', 5: '五连绝世' }, SIG = { attack: ['发起进攻', '#ff7a4a'], retreat: ['撤退', '#ffd35a'], help: ['请求支援', '#6fe0ff'], gather: ['集合进攻', '#8dffa0'] }, LN = { top: '上路', mid: '中路', bot: '下路' };
+// The observer can cut to a new hero in the middle of an ultimate.
+// Rasterize the small card icons during loading, once per unique design.
+// Keep the original vectors for full-size controls and as a fallback.
+const ability=(hero,i)=>skillArt(hero,i)||skillIcon(hero.id,i);
+const cardIcons = new Map();
+function cardBg(icon) { return bg(cardIcons.get(icon) || icon); }
+export async function warmWatchCards(heroes) {
+  const icons = new Set();
+  for (const h of heroes) {
+    h.hero.skills.forEach((_, i) => icons.add(ability(h.hero, i)));
+    for (const id of h.items) if (id) icons.add(itemIcon(id));
+  }
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  if (!g) return;
+  for (const icon of icons) {
+    if (cardIcons.has(icon) || !icon.startsWith('url("data:image/svg+xml,')) continue;
+    try {
+      const im = new Image();
+      im.src = icon.slice(5, -2).replace('%3Csvg', '%3Csvg%20width%3D%22128%22%20height%3D%22128%22');
+      await im.decode();
+      g.clearRect(0, 0, 128, 128);
+      g.drawImage(im, 0, 0, 128, 128);
+      cardIcons.set(icon, `url("${c.toDataURL()}")`);
+    } catch { /* A blocked canvas readback leaves the original SVG intact. */ }
+  }
+}
+
+// The score plate and portrait use the same metalwork as the ability seals.
+// These paths are installed once, outside the animation loop.
+const pinion=`<svg class="hcWing" viewBox="0 0 88 42" aria-hidden="true">
+  <path d="M0 0Q28 12 42 4L36 10 64 13 88 32 30 17 46 17 13 7 22 13Z" fill="currentColor" opacity=".3"/>
+  <path d="M8 7 19 18 68 29 24 25 32 33 61 36 26 37 14 21 28 26 17 17 8 14Z" fill="currentColor" opacity=".52"/>
+  <path d="M5 4 20 9 15 10 26 15 56 20M23 23 60 32 26 30M24 35H48" stroke="currentColor" fill="none" opacity=".7"/>
+</svg>`;
+const avatarRing=`<svg class="hcRank" viewBox="-58 -58 116 116" aria-hidden="true" stroke="currentColor" fill="none">
+  <circle r="51" stroke-width="1.7" stroke-dasharray="1 5.67"/>
+  <path d="M-50-8A51 51 0 0 1-5-51 M-14 49A51 51 0 0 1-50 9M10-50A51 51 0 0 1 51 4" stroke-width="2"/>
+  <path d="M-25-43-6-51 0-57 6-51 25-43 10-47 0-44-10-47Z M-57 0-51-7-48 0-51 7Z" fill="currentColor"/>
+  <path d="M0-54 3-50 0-47-3-50Z" fill="#63ebcf" stroke="#152738"/>
+</svg>`;
+
 export class Hud {
   constructor(app, m) {
     this.app = app; this.m = m; const r = (this.root = el('div#hud')); app.ui.append(r); this.ov = new Overlay(m, r); this.q = []; this.mob = settings.scheme === 'mobile' && !!m.me; r.classList.toggle('mob', this.mob); r.classList.add(m.me ? 'play' : 'watch'); r.classList.toggle('drill', !!(m.sim.mode.training && m.me)); this.miss = new Map(); this.tE = el('div', 'toast'); this.buildTop(); if (m.me) this.buildMe(); else this.buildSpec(); if (m.sim.mode.training && m.me) this.buildTrain(); r.append(this.tE); this.annE = el('div', 'ann'); r.append(this.annE); this.boardE = el('div', 'board panel'); r.append(this.boardE); this.frameN = 0; this.boardE.setAttribute('aria-label', '计分板'); this.boardE.setAttribute('role', 'dialog');
@@ -21,27 +66,130 @@ export class Hud {
   buildTop() {
     const { root: r, m } = this, s = m.sim; const mm = el('div', 'mm pe'); r.append(mm); this.map = new Minimap(m, mm); const sg = el('div', 'sigs'); if (m.me) for (const [a, c] of Object.entries(SIG)) { const b = btn(`<i class="ico" style='${bg(ui(a, '#fff', c[1]))}'></i>`, 'rb', () => { const on = this.map.sig === a; this.map.sig = on ? null : a; [...sg.children].forEach((x) => x.classList.toggle('on', x === b && !on)); if (!on) this.toast(`点击小地图发送信号：${c[0]}`); }, c[0]); sg.append(b); } this.map.onSig = () => { this.map.sig = null; [...sg.children].forEach((x) => x.classList.remove('on')); }; r.append(sg);
     const t = el('div', 'top'); const ph = (tm) => { const d = el('div', 'ph' + (tm ? ' r' : '')); d.L = s.heroes.filter((h) => h.team === tm && !h.dummy).map((h) => { const p = btn(`<b></b><u></u>`, 'p', () => { if (!m.me) { m.follow = h; m.specMode = 'follow'; this.specChanged(); } else if (h.team === m.team || h.vis[m.team]) { m.target = h; m.targetT = m.t + 4; } }, h.name); p.style = face(h); d.append(p); return [p, h, p.children[0], p.children[1]]; }); return d; }; this.phs = [ph(0), ph(1)]; 
-    const wing = (team) => `<span class="s t${team}"><i class="ico" style='${bg(ui("tower", "#fff3c7","#caaf78"))}'></i><small title="已摧毁敌方防御塔"></small><b>0</b></span>`;
+    const wing = (team) => `<span class="s t${team}">${pinion}<i class="ico" style='${bg(ui("tower", "#fff3c7","#caaf78"))}'></i><small title="已摧毁敌方防御塔"></small><b>0</b></span>`;
     this.tb = el('div', 'tb num', wing(0) + '<div class="c"><span>00:00</span></div>' + wing(1));
     this.sc = [this.tb.querySelector('.t0 b'), this.tb.querySelector('.t1 b'), this.tb.querySelector('.c span')];
     this.towers = this.tb.querySelectorAll('small');
+    // Boss arrivals and defeats are already public announcements. Only the
+    // countdown and location are shown, never health or aggro through fog.
+    this.objectives=[];
+    if(m.me&&s.mode.jungle){
+      const row=el('div','hcPits','',{role:'group','aria-label':'首领刷新与位置'});
+      for(const camp of s.jungle.camps){
+        if(!camp.def.epic)continue;
+        const dragon=camp.type==='dragon',tone=dragon?'#69f0dc':'#d1afff';
+        const emblem=ui(dragon?'dragon':'i_crown','#fffce3',tone);
+        const mark=btn(`<i class="ico" style='${bg(emblem)}'></i><span>${dragon?'神龙':'主宰'}</span><b></b>`,
+          '',()=>{this.map.ping(camp.x,camp.z,tone);this.toast(camp.def.name+'　·　已在小地图标记')},
+          '在小地图标记'+camp.def.name);
+        mark.style.setProperty('--tone',tone);
+        this.objectives.push({camp,mark,time:mark.lastChild,first:camp.next});
+        row.append(mark);
+      }
+      if(this.objectives.length)r.append(row);
+    }
     const scoreButton = btn('', 'open-board', () => this.board(!this.bOn), '查看计分板');
     this.tb.append(scoreButton);
     add(t, this.phs[0], this.tb, this.phs[1]); r.append(t);
     const tr = el('div', 'tr'); this.kda = btn('', 'kda num', () => this.board(!this.bOn), '战绩 · 补刀 · 查看计分板'); this.feed = el('div', 'feed'); this.diag = el('div', 'diag'); this.diag.hidden = true; add(tr, this.kda, this.diag, this.feed); r.append(tr); const cc = el('div', 'cc closed'); cc.append(btn(`<i class="ico" style='${bg(ui('gear'))}'></i>菜单`, '', () => cc.classList.toggle('closed'), '菜单')); const ul = el('ul', 'panel'); for (const g of GROUPS) { const li = el('li'); li.append(btn(`<i class="ico" style='${bg(ui(g.icon))}'></i>${g.name}`, '', () => { cc.classList.add('closed'); g.mode ? this.app.askMode(g.mode) : this.app.panels.show(g.key); })); ul.append(li); } for (const [n, ic, f] of [['退出对局', 'retreat', () => this.app.askQuit()]]) { const li = el('li'); li.append(btn(`<i class="ico" style='${bg(ui(ic))}'></i>${n}`, '', f)); ul.append(li); } cc.append(ul); r.append(cc); this.cc = cc;
-    this.tg = el('div', 'tgt panel', `<i class="ico"></i><div class="x"><div class="n"><b></b><span class="dim"></span></div><div class="v"><b></b></div><div class="n dim"></div></div>`); r.append(this.tg);
+    this.tg = el('div', 'tgt panel', `<i class="ico"></i><div class="x"><div class="n"><b></b><span class="dim"></span></div><div class="v bnTrack"><b></b></div><div class="n dim"></div></div>`); r.append(this.tg);
   }
   buildMe() {
-    const { root: r, m } = this, u = m.me, d = el('div', 'dock'); this.dock = d; const me = el('div', 'mep', `<div class="lv"><div class="p" style="${face(u)}"></div><b></b></div><strong>${u.name}</strong>`), mid = el('div', 'mid'), vb = el('div', 'vb', `<div class="v hp"><u></u><b></b><em></em><i></i><span class="num"></span></div><div class="v mp"><b></b><span class="num"></span></div>`), bf = el('div', 'bufs'); const Q = (s) => me.querySelector(s) || vb.querySelector(s); this.e = { lv: Q('.lv'), lvn: Q('.lv b'), hp: Q('.hp b'), hpl: Q('.hp u'), sh: Q('.hp em'), seg: Q('.hp i'), hpt: Q('.hp span'), mp: Q('.mp b'), mpt: Q('.mp span'), bufs: bf };
+    const { root: r, m } = this, u = m.me, d = el('div', 'dock'); this.dock = d; const me = el('div', 'mep', `<div class="lv">${avatarRing}<div class="p" style="${face(u)}"></div><b></b></div><strong>${u.name}</strong>`), mid = el('div', 'mid'), vb = el('div', 'vb', `<div class="v hp"><u></u><b></b><em></em><i></i><span class="num"></span></div><div class="v mp"><b></b><span class="num"></span></div>`), bf = el('div', 'bufs'); const Q = (s) => me.querySelector(s) || vb.querySelector(s); this.e = { lv: Q('.lv'), lvn: Q('.lv b'), hp: Q('.hp b'), hpl: Q('.hp u'), sh: Q('.hp em'), seg: Q('.hp i'), hpt: Q('.hp span'), mp: Q('.mp b'), mpt: Q('.mp span'), bufs: bf };
     const sk = el('div', 'skb'); this.sb = []; const mk = (cls, icon, key, i, label) => { const b = el('button', 'sb ' + cls, `<s></s><em class="num"></em><kbd></kbd>`, { type: 'button', 'aria-label': label }); b.style.backgroundImage = icon; sk.append(b); const o = { b, s: b.children[0], t: b.children[1], kb: b.children[2], key, i }; this.tip(b, () => this.skillTip(key, i)); return o; };
-    this.pv = mk('sm pv', skillIcon(u.hero.id, -1), 'passive', 0, '被动'); for (let i = 0; i < 4; i++) { const o = mk('s' + i, skillIcon(u.hero.id, i), 'skill', i, u.hero.skills[i].name); o.dots = el('div', 'dots', '<i></i>'.repeat(maxSkillLevel(i))); o.up = btn('+', 'lup', (e) => { e.stopPropagation(); this.learn(i); }, '升级'); o.up.addEventListener('pointerdown', (e) => e.stopPropagation()); o.b.append(o.dots, o.up); this.sb.push(o); this.bindCast(o); } for (let i = 0; i < 2; i++) { const o = mk('sm sp' + i, spellIcon(u.spells[i]), 'spell', i, SPELLS[u.spells[i]].name); this.sb.push(o); this.bindCast(o); } this.rc = mk('sm rc', ui('recall', '#eafcff', '#6fd8ff'), 'recall', 0, '回城'); this.rc.b.style.backgroundColor = '#0c2c40'; this.rc.b.addEventListener('click', () => m.cmd({ t: 'recall' }));
+    this.pv = mk('sm pv', ability(u.hero, -1), 'passive', 0, '被动'); for (let i = 0; i < 4; i++) { const o = mk('s' + i, ability(u.hero, i), 'skill', i, u.hero.skills[i].name); o.dots = el('div', 'dots', '<i></i>'.repeat(maxSkillLevel(i))); o.up = btn('+', 'lup', (e) => { e.stopPropagation(); this.learn(i); }, '升级'); o.up.addEventListener('pointerdown', (e) => e.stopPropagation()); o.b.append(o.dots, o.up); this.sb.push(o); this.bindCast(o); } for (let i = 0; i < 2; i++) { const o = mk('sm sp' + i, spellIcon(u.spells[i]), 'spell', i, SPELLS[u.spells[i]].name); this.sb.push(o); this.bindCast(o); } this.rc = mk('sm rc', ui('recall', '#eafcff', '#6fd8ff'), 'recall', 0, '回城'); this.rc.b.style.backgroundColor = '#0c2c40'; this.rc.b.addEventListener('click', () => m.cmd({ t: 'recall' }));
+    crown(this.sb[3].b);
     this.inv = el('div', 'inv'); this.ib = u.items.map((_, i) => { const b = btn('', '', () => this.shop(true, i)); this.inv.append(b); this.tip(b, () => (u.items[i] ? this.shopUI.tipHtml(u.items[i]) : null)); return b; }); const g = el('div', 'gld'); this.gb = btn('', '', () => this.shop(), '装备商店'); this.au = btn('', 'ai', () => this.toggleAutoBuy()); add(g, this.gb, this.au); add(mid, sk, vb); add(d, bf, me, mid, this.inv, g); r.append(d); this.qb = el('button', 'qb panel'); this.qb.addEventListener('click', () => this.quickBuy()); r.append(this.qb); this.shopUI = new Shop(this); this.dd = el('div', 'fell panel'); r.append(this.dd); this.rcE = el('div', 'rec', '正在回城 <b class="num"></b><i class="bar"><b></b></i>'); r.append(this.rcE); this.keys(); if (settings.scheme === 'mobile') this.buildTouch();
   }
   keys() { if (!this.m.me) return; const K = settings.keys[settings.scheme === 'action' ? 'action' : 'classic']; this.sb.forEach((o) => set(o.kb, 'text', keyLabel(K[o.key + o.i]))); set(this.rc.kb, 'text', keyLabel(K.recall)); this.pv.kb.style.display = 'none'; this.gb.dataset.key = keyLabel(K.shop).length < 4 ? keyLabel(K.shop) : ''; this.gb.title = '装备商店  ' + keyLabel(K.shop); }
-  bindCast(o) { // click or drag-aim; works for mouse and touch
-    const c = () => this.m.ctl; o.b.addEventListener('pointerdown', (e) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); this.app.audio?.unlock(); const u = this.m.me; if (o.key === 'skill' && !u.skills[o.i]) { this.learn(o.i); return; } const C = c(); if (!C) return; const d = C.def(o.key, o.i); if (e.pointerType !== 'touch' || !this.canc) { C.begin(o.key, o.i); return; } if (!C.ready(o.key, o.i) || !u.alive) { this.deny(o.key, o.i); return; } C.aim = { k: o.key, i: o.i, d, v: { x: 0, z: 0, l: 0 } }; o.b.setPointerCapture(e.pointerId); const x0 = e.clientX, y0 = e.clientY; this.canc.classList.add('on'); const mv = (q) => { if (!C.aim) return; const dx = (q.clientX - x0) / 70, dy = (q.clientY - y0) / 70, l = Math.hypot(dx, dy), s = l > 1 ? l : 1; C.aim.v = { x: dx / s, z: dy / s, l }; const cr = this.canc.getBoundingClientRect(); C.aim.cancel = Math.hypot(q.clientX - cr.x - cr.width / 2, q.clientY - cr.y - cr.height / 2) < 55; }; const up = (q) => { o.b.removeEventListener('pointermove', mv); o.b.removeEventListener('pointerup', up); o.b.removeEventListener('pointercancel', up); this.canc.classList.remove('on'); if (C.aim && (C.aim.cancel || q.type === 'pointercancel')) C.cancel(); else C.fire(); }; o.b.addEventListener('pointermove', mv); o.b.addEventListener('pointerup', up); o.b.addEventListener('pointercancel', up); });
+  bindCast(o) {
+    o.b.addEventListener('pointerdown',e=>{
+      if(e.button)return;
+      e.preventDefault();e.stopPropagation();this.app.audio?.unlock();
+      const u=this.m.me,C=this.m.ctl;
+      if(o.key==='skill'&&!u.skills[o.i]){this.learn(o.i);return}
+      if(!C)return;
+      if(e.pointerType!=='touch'||!this.canc){C.begin(o.key,o.i);return}
+      if(this.castPointer!=null)return;
+      if(!C.ready(o.key,o.i)||!u.alive){this.deny(o.key,o.i);return}
+      const aim={k:o.key,i:o.i,d:C.def(o.key,o.i),v:{x:0,z:0,l:0}};
+      C.aim=aim;
+      this.castPointer=e.pointerId;
+      o.b.setPointerCapture(e.pointerId);
+      this.canc.classList.add('on');
+      const indicator=addNeedle(o.b);
+      const mv=q=>{
+        if(q.pointerId!==this.castPointer||C.aim!==aim)return;
+        const dx=(q.clientX-e.clientX)/70,dy=(q.clientY-e.clientY)/70;
+        const l=Math.hypot(dx,dy),s=Math.max(l,1);
+        aim.v={x:dx/s,z:dy/s,l};
+        const cr=this.canc.getBoundingClientRect();
+        aim.cancel=Math.hypot(q.clientX-cr.x-cr.width/2,q.clientY-cr.y-cr.height/2)<55;
+        indicator(dx,dy);
+        this.canc.classList.toggle('danger',aim.cancel);
+        o.b.classList.toggle('bnAbort',aim.cancel);
+      };
+      const release=['pointerup','pointercancel','lostpointercapture'];
+      const up=q=>{
+        if(q.pointerId!==this.castPointer)return;
+        this.castPointer=null;
+        o.b.removeEventListener('pointermove',mv);
+        for(const k of release)o.b.removeEventListener(k,up);
+        this.canc.classList.remove('on','danger');
+        o.b.classList.remove('bnMoving','bnAbort');
+        o.b.querySelector('.bnNeedle')?.remove();
+        if(C.aim!==aim)return;
+        if(aim.cancel||q.type!=='pointerup')C.cancel();else C.fire();
+      };
+      o.b.addEventListener('pointermove',mv);
+      for(const k of release)o.b.addEventListener(k,up);
+    });
   }
-  buildTouch() { const r = this.root, j = el('div', 'joy pe', '<b></b>'), kn = j.firstChild, a = el('button', 'atk', `<i class="ico" style='${bg(ui('sword2'))}'></i>`, { 'aria-label': '普通攻击' }); this.canc = el('div', 'canc', '取消'); add(r, j, a, this.canc); let id = null; const mv = (e) => { if (e.pointerId !== id) return; const q = j.getBoundingClientRect(); let x = (e.clientX - q.x - q.width / 2) / 60, z = (e.clientY - q.y - q.height / 2) / 60; const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } kn.style.transform = `translate(${x * 48}px,${z * 48}px)`; this.m.ctl.joy = l > 0.2 ? { x, z } : null; }; j.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.app.audio?.unlock(); id = e.pointerId; j.setPointerCapture(id); mv(e); }); j.addEventListener('pointermove', mv); const up = () => { id = null; kn.style.transform = ''; if (this.m.ctl) this.m.ctl.joy = null; }; j.addEventListener('pointerup', up); j.addEventListener('pointercancel', up); let t; a.addEventListener('pointerdown', (e) => { e.preventDefault(); const f = () => this.m.cmd({ t: 'aa' }); f(); t = setInterval(f, 260); a.setPointerCapture(e.pointerId); }); for (const n of ['pointerup', 'pointercancel']) a.addEventListener(n, () => clearInterval(t)); this.atkT = () => clearInterval(t); }
+  buildTouch() {
+    const r=this.root, j=el('div','joy pe','<b></b>'), kn=j.firstChild;
+    const needle=addNeedle(j);
+    const a=el('button','atk',`<i class="ico" style='${bg(ui('sword2'))}'></i>`,{'aria-label':'普通攻击'});
+    this.canc=el('div','canc','取消');
+    add(r,j,a,this.canc);
+    let id=null;
+    const mv=e=>{
+      if(e.pointerId!==id)return;
+      const q=j.getBoundingClientRect(),radius=Math.max(1,q.width/2);
+      let x=(e.clientX-q.x)/radius-1,z=(e.clientY-q.y)/radius-1;
+      const l=Math.hypot(x,z);
+      if(l>1){x/=l;z/=l}
+      needle(x,z);
+      kn.style.transform=`translate(${x*radius*.72}px,${z*radius*.72}px)`;
+      if(this.m.ctl)this.m.ctl.joy=l>.2?{x,z}:null;
+    };
+    j.addEventListener('pointerdown',e=>{
+      if(id!==null)return;
+      e.preventDefault();e.stopPropagation();this.app.audio?.unlock();
+      id=e.pointerId;j.setPointerCapture(id);mv(e);
+    });
+    j.addEventListener('pointermove',mv);
+    const up=e=>{
+      if(e.pointerId!==id)return;
+      id=null;kn.style.transform='';needle(0,0);
+      if(this.m.ctl)this.m.ctl.joy=null;
+    };
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])j.addEventListener(name,up);
+    let owner=null,t;
+    a.addEventListener('pointerdown',e=>{
+      if(owner!==null)return;
+      e.preventDefault();owner=e.pointerId;
+      const f=()=>this.m.cmd({t:'aa'});
+      f();t=setInterval(f,260);a.setPointerCapture(owner);
+    });
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])a.addEventListener(name,e=>{
+      if(owner===e.pointerId){owner=null;clearInterval(t)}
+    });
+    this.atkT=()=>{
+      clearInterval(t);
+      if(this.castPointer!=null)this.m.ctl?.cancel();
+      if(this.m.ctl)this.m.ctl.joy=null;
+    };
+  }
   /** training drawer: grouped tools plus a live damage read-out */
   buildTrain() {
     const m = this.m, c = (kk, v) => m.cmd({ t: 'cheat', k: kk, v }), p = el('aside', 'drill-p pe', '', { 'aria-label': '训练工具' }), body = el('div', 'bd'), hd = btn('<span>训练工具</span><i class="chev"></i>', 'hd', () => { const on = p.classList.toggle('closed'); hd.setAttribute('aria-expanded', !on); }); p.append(hd, body);
@@ -62,8 +210,8 @@ export class Hud {
   specFrame(s, now) {
     const { m } = this, A = s.teams, a = A[0].gold, b = A[1].gold, df = a - b; set(this.gd.firstChild.firstChild, 'transform', `scaleX(${(a / (a + b || 1)).toFixed(3)})`); set(this.gd.lastChild, 'text', Math.abs(df) < 50 ? '经济持平' : `${df > 0 ? '蓝方' : '红方'}领先 ${k(Math.abs(df))}`);
     this.ros.forEach((p, t) => { set(p.sum, 'text', `${k(A[t].gold)} 经济 · ${A[t].towers} 塔 · ${A[t].dragon + A[t].overlord} 首领`); for (const r of p.rows) { const h = r.h; set(r.lv, 'text', h.level); set(r.rs, 'text', h.alive ? '' : Math.max(0, Math.ceil(h.respawnAt - now))); set(r.b, '.dead', !h.alive); set(r.b, '.on', h === m.follow && m.specMode !== 'free'); set(r.k, 'text', `${h.st.k}/${h.st.d}/${h.st.a}`); set(r.g, 'text', k(h.st.gold)); set(r.hp, 'transform', `scaleX(${h.alive ? (h.hp / h.maxHp).toFixed(3) : 0})`); set(r.mp, 'transform', `scaleX(${h.alive && h.maxMp ? (h.mp / h.maxMp).toFixed(3) : 0})`); set(r.ul, '.on', h.skills[3] > 0 && h.cds[3] <= now); } });
-    const h = m.follow, c = this.cq; this.card.classList.toggle('off', !h); if (!h) return; if (this.cH !== h) { this.cH = h; c.fc.style = face(h); this.card.classList.toggle('r', h.team === 1); set(c.n, 'text', h.name); set(c.p, 'text', `${h.team ? '红方' : '蓝方'} · AI ${DIFFICULTY[h.cfg.diff || m.cfg.difficulty]?.name || ''}`.trim()); c.sk.innerHTML = h.hero.skills.map((q, i) => `<i style='${bg(skillIcon(h.hero.id, i))}' title="${q.name}"><u class="num"></u></i>`).join(''); this.cIt = null; }
-    set(c.lv, 'text', h.level); set(c.hp, 'transform', `scaleX(${h.alive ? (h.hp / h.maxHp).toFixed(3) : 0})`); set(c.hpt, 'text', h.alive ? `${Math.ceil(h.hp)} / ${Math.round(h.maxHp)}` : `${Math.max(0, Math.ceil(h.respawnAt - now))} 秒后复活`); set(c.mp, 'transform', `scaleX(${h.maxMp ? (h.mp / h.maxMp).toFixed(3) : 0})`); set(c.mpt, 'text', `${Math.floor(h.mp)} / ${Math.round(h.maxMp)}`); set(c.dd[0], 'text', `${h.st.k} / ${h.st.d} / ${h.st.a}`); set(c.dd[1], 'text', k(h.st.gold)); set(c.dd[2], 'text', k(h.st.heroDmg)); [...c.sk.children].forEach((e, i) => { const L = h.cds[i] - now; set(e, '.no', !h.skills[i]); set(e, '.cd', L > 0.05 && h.skills[i] > 0); set(e.firstChild, 'text', L > 0.05 && h.skills[i] ? Math.ceil(L) : ''); }); const it = h.items.join(); if (this.cIt !== it) { this.cIt = it; c.it.innerHTML = h.items.map((i) => `<i ${i ? `style='${bg(itemIcon(i))}' title="${ITEMS[i].name}"` : ''}></i>`).join(''); }
+    const h = m.follow, c = this.cq; this.card.classList.toggle('off', !h); if (!h) return; if (this.cH !== h) { this.cH = h; c.fc.style = face(h); this.card.classList.toggle('r', h.team === 1); set(c.n, 'text', h.name); set(c.p, 'text', `${h.team ? '红方' : '蓝方'} · AI ${DIFFICULTY[h.cfg.diff || m.cfg.difficulty]?.name || ''}`.trim()); c.sk.innerHTML = h.hero.skills.map((q, i) => `<i style='${cardBg(ability(h.hero, i))}' title="${q.name}"><u class="num"></u></i>`).join(''); this.cIt = null; }
+    set(c.lv, 'text', h.level); set(c.hp, 'transform', `scaleX(${h.alive ? (h.hp / h.maxHp).toFixed(3) : 0})`); set(c.hpt, 'text', h.alive ? `${Math.ceil(h.hp)} / ${Math.round(h.maxHp)}` : `${Math.max(0, Math.ceil(h.respawnAt - now))} 秒后复活`); set(c.mp, 'transform', `scaleX(${h.maxMp ? (h.mp / h.maxMp).toFixed(3) : 0})`); set(c.mpt, 'text', `${Math.floor(h.mp)} / ${Math.round(h.maxMp)}`); set(c.dd[0], 'text', `${h.st.k} / ${h.st.d} / ${h.st.a}`); set(c.dd[1], 'text', k(h.st.gold)); set(c.dd[2], 'text', k(h.st.heroDmg)); [...c.sk.children].forEach((e, i) => { const L = h.cds[i] - now; set(e, '.no', !h.skills[i]); set(e, '.cd', L > 0.05 && h.skills[i] > 0); set(e.firstChild, 'text', L > 0.05 && h.skills[i] ? Math.ceil(L) : ''); }); const it = h.items.join(); if (this.cIt !== it) { this.cIt = it; c.it.innerHTML = h.items.map((i) => `<i ${i ? `style='${cardBg(itemIcon(i))}' title="${ITEMS[i].name}"` : ''}></i>`).join(''); }
   }
   specChanged() { const m = this.m; if (!this.mb) return; for (const a in this.mb) this.mb[a].classList.toggle('on', m.specMode === a); for (const v in this.vb) this.vb[v].classList.toggle('on', +v === 0 ? m.paused : !m.paused && m.speed === +v); for (const b of [...Object.values(this.mb), ...Object.values(this.vb)]) b.setAttribute('aria-pressed', b.classList.contains('on')); set(this.obsNow, 'text', `${{ auto: '自动导播', follow: '跟随', free: '自由' }[m.specMode]} · ${m.paused ? '已暂停' : m.speed + '×'}`); }
   specKey(n) { const h = this.m.sim.heroes[n ? n - 1 : 9]; if (h) { this.m.follow = h; this.m.specMode = 'follow'; this.specChanged(); } }
@@ -133,6 +281,8 @@ export class Hud {
         <div class="scroll pe"><table><thead><tr><th class="l">英雄</th><th>等级</th><th>击败 / 阵亡 / 助攻</th><th>经济</th><th>补刀</th><th>英雄伤害</th><th>技能</th><th>装备</th><th>复活</th></tr></thead></table></div>`;
       this.boardE.append(btn('×', 'stop-board', () => this.board(false), '关闭计分板'));
       this.totals = this.boardE.querySelectorAll('.army strong');
+      this.balance=el('div','hcBalance','<i></i>',{role:'img'});
+      this.boardE.querySelector('header').append(this.balance);
       this.stats = this.boardE.querySelectorAll('section b');
       const table = this.boardE.querySelector('table');
       this.rows = [];
@@ -151,6 +301,11 @@ export class Hud {
       set(this.totals[i], 'text', t.kills);
       [t.towers,t.dragon,t.overlord,k(t.gold)].forEach((v,j) => set(this.stats[j * 2 + i], 'text', v));
     });
+    const total=T[0].gold+T[1].gold;
+    const share=total?T[0].gold/total:.5;
+    set(this.balance,'--lead',(share*100).toFixed(1)+'%');
+    this.balance.setAttribute('aria-label',`蓝方经济占比 ${Math.round(share*100)}%`);
+    const peak=Math.max(1,...this.rows.map(({h})=>h.st.heroDmg));
     for (const p of this.rows) {
       const {h, row, cells} = p;
       set(row, '.dead', !h.alive);
@@ -159,6 +314,7 @@ export class Hud {
       set(cells[3], 'text', k(h.st.gold));
       set(cells[4], 'text', h.st.cs + h.st.jg);
       set(cells[5], 'text', k(h.st.heroDmg));
+      set(cells[5],'--amount',Math.round(h.st.heroDmg/peak*100)+'%');
       const items = h.items.join(',');
       if (p.items !== items) {
         p.items = items;
@@ -167,21 +323,89 @@ export class Hud {
       set(cells[8], 'text', h.alive ? '' : Math.ceil(h.respawnAt - s.time) + 's');
     }
   }
-  ending(e) { const win = this.m.team === null ? null : e.winner === this.m.team; this.annE.innerHTML = ''; this.q = []; clearTimeout(this.anT); this.closePopups(); this.app.later(1.4, () => { this.root.classList.add('hide'); this.fin = el('div', 'fin' + (win === false ? ' l' : ''), `<div class="rays"></div>${emblem(420)}<h1>${win === null ? (e.winner ? '红方胜' : '蓝方胜') : win ? '胜利' : '失败'}</h1><p>${win === false ? '来日方长 · 再战山河' : '敌方水晶已被摧毁'}</p>`); this.app.ui.append(this.fin); }, this.m); this.app.later(0.1, () => { this.ov.hidden = true; }, this.m); }
+  showReport(){
+    const app=this.app;
+    if(!this.fin||app.results||app.match!==this.m)return;
+    // Leave the podium free of delayed tower bursts when skipping the finale.
+    app.timers=app.timers.filter(entry=>entry.m!==this.m);
+    app.finish(this.m);
+  }
+  ending(){
+    this.annE.innerHTML='';this.q=[];clearTimeout(this.anT);this.closePopups();
+    this.app.later(.1,()=>{this.ov.hidden=true},this.m);
+    this.app.later(1.4,()=>{
+      this.root.classList.add('hide');
+      this.fin=battleFinale(this.m);
+      this.fin.append(btn('查看战报 <span aria-hidden="true">›</span>','bcToReport',()=>this.showReport()));
+      this.app.ui.append(this.fin);
+    },this.m);
+  }
   death() { const u = this.m.me, s = this.m.sim, on = !u.alive && !this.m.ended; this.dd.classList.toggle('on', on); if (!on) { this.dK = null; return; } if (this.dK !== u.respawnAt) { this.dK = u.respawnAt; const by = {}; let tot = 0; for (const r of u.deathRecap || []) { const a = s.byId.get(r.id), n = a?.name || r.name || '未知'; const q = (by[n] ??= { v: 0, a, sk: {} }); q.v += r.d; tot += r.d; const w = r.skill || '技能'; q.sk[w] = (q.sk[w] || 0) + r.d; } this.dd.innerHTML = `<h3><span>阵亡回顾</span><span class="gold num"></span></h3>${Object.entries(by).sort((a, b) => b[1].v - a[1].v).slice(0, 4).map(([n, q]) => `<div class="rr"><i class="ico" style='${q.a?.hero ? face(q.a) : bg(ui('tower'))}'></i><div>${n} <span class="dim">${Object.entries(q.sk).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([x, v]) => `${x} ${Math.round(v)}`).join('，')}</span><i class="bar"><b style="width:${(q.v / tot) * 100}%"></b></i></div><b class="num">${Math.round(q.v)}</b></div>`).join('') || '<p class="dim">没有伤害记录</p>'}`; this.dn = this.dd.querySelector('.num'); } set(this.dn, 'text', `${Math.max(0, Math.ceil(u.respawnAt - s.time))} 秒后复活`); }
   frame(dt) {
     const { m } = this, s = m.sim, u = m.me, now = s.time;
     const cinema = !!((m.cam.cine?.intro && now<1.45) || (m.cam.wantInsp && m.me && m.cam.insp>.32));
     if (this.cinema!==cinema) {this.cinema=cinema;this.root.classList.toggle('sweep',cinema)}
     this.ov.frame(dt); this.map.frame(dt); const f = ++this.frameN; if (u) this.meFrame(u, now); if (f % 6) return;
-    for (let i = 0; i < 2; i++) set(this.towers[i], 'text', s.teams[i].towers); set(this.sc[0], 'text', s.teams[0].kills); set(this.sc[1], 'text', s.teams[1].kills); set(this.sc[2], 'text', mmss(now)); for (const P of this.phs) for (const [p, h, lv, rs] of P.L) { set(lv, 'text', h.level); set(p, '.dead', !h.alive); set(rs, 'text', h.alive ? '' : Math.max(0, Math.ceil(h.respawnAt - now))); set(p, '--h', (h.alive && (m.reveal || m.see(h)) ? (h.hp / h.maxHp) * 100 : h.alive ? 100 : 0).toFixed(0) + '%'); set(p, '.ult', h.skills[3] > 0 && h.cds[3] <= now && (m.team === null || h.team === m.team)); }
+    for(const {camp,mark,time,first} of this.objectives){
+      const active=camp.alive.length>0;
+      const remaining=Math.max(0,Math.ceil(camp.next-now));
+      const cycle=camp.next===first?first:camp.def.respawn;
+      set(time,'text',active?'在场':mmss(remaining));
+      set(mark,'--arrival',(active?100:Math.max(0,Math.round(100-100*remaining/Math.max(1,cycle))))+'%');
+      set(mark,'.soon',!active&&remaining<16);
+      set(mark,'.live',active);
+    }
+    for(let i=0;i<2;i++){
+      set(this.towers[i],'text',s.teams[i].towers);
+      set(this.sc[i],'text',s.teams[i].kills);
+    }
+    set(this.sc[2],'text',mmss(now));
+    for(const roster of this.phs)for(const [p,h,lv,rs] of roster.L){
+      const visible=h.alive&&(m.reveal||m.see(h));
+      set(lv,'text',h.level);
+      set(p,'.dead',!h.alive);
+      set(rs,'text',h.alive?'':Math.max(0,Math.ceil(h.respawnAt-now)));
+      // Never present the last known health of a hidden opponent as current.
+      set(p,'.hcFog',h.alive&&!visible);
+      set(p,'.hcDanger',visible&&h.hp<h.maxHp*.28);
+      set(p,'.hcSelected',visible&&h===m.target&&m.t-m.targetT<4);
+      set(p,'.hcMe',h===m.me);
+      set(p,'--h',(visible?h.hp/h.maxHp*100:0).toFixed(0)+'%');
+      set(p,'.ult',h.alive&&h.skills[3]>0&&h.cds[3]<=now&&(m.team===null||h.team===m.team));
+    }
     if (u) { set(this.kda, 'html', `<span><i class="ico" style='${bg(ui('sword2'))}'></i>${u.st.k} / ${u.st.d} / ${u.st.a}</span><span><i class="ico" style='${bg(ui('i_claw'))}'></i>${u.st.cs + u.st.jg}</span>`); } else this.specFrame(s, now); if (this.dps) { const c = now - 5; while (this.hits.length && this.hits[0][0] < c) this.hits.shift(); const q = this.dps.querySelectorAll('b'); set(q[0], 'text', k(this.hits.reduce((x, y) => x + y[1], 0) / 5)); set(q[1], 'text', k(this.sumD)); }
     if (this.bOn && f % 30 === 0) this.drawBoard(); this.target(); if (f % 60 === 0) this.missing(); this.diag.hidden = !settings.diag; if (settings.diag && f % 18 === 0) { const q = m.st.stat, c = m.st.canvas; set(this.diag, 'text', `FPS     ${q.fps.toFixed(1)}  (3% low ${q.low.toFixed(1)})\n帧时间  ${q.ms.toFixed(2)} ms\nCPU提交 ${q.cpu.toFixed(2)} ms\n绘制    ${q.calls} 次  ${(q.tris / 1e6).toFixed(2)}M 三角\n分辨率  ${c.width}×${c.height}\n单位    ${s.units.length}`); }
   }
-  target() { const { m } = this, t = m.target, on = t && t.alive && m.t - m.targetT < 4 && m.see(t); this.tg.classList.toggle('on', !!on); if (!on) return; const c = this.tg.children, x = c[1].children; const ic = t.hero && !t.dummy ? face(t) : bg(ui(t.kind === 'tower' ? 'tower' : t.epic ? 'dragon' : 'skull')); if (this.tI !== t) { this.tI = t; c[0].style = ic; c[0].style.borderColor = t.team === m.team ? 'var(--blue)' : 'var(--red)'; } set(x[0].children[0], 'text', t.name + (t.kind === 'hero' ? `  Lv.${t.level}` : '')); set(x[0].children[1], 'text', `${Math.ceil(t.hp)} / ${Math.round(t.maxHp)}`); set(x[1].firstChild, 'transform', `scaleX(${(t.hp / t.maxHp).toFixed(3)})`); set(x[2], 'text', t.s ? `物攻 ${Math.round(t.s.ad)}　法攻 ${Math.round(t.s.ap || 0)}　物防 ${Math.round(t.s.armor || 0)}　法防 ${Math.round(t.s.mr || 0)}` : ''); }
+  target() { const { m } = this, t = m.target, on = t && t.alive && m.t - m.targetT < 4 && m.see(t); this.tg.classList.toggle('on', !!on); if (!on) {this.tI=null;return} const c = this.tg.children, x = c[1].children; impactBar(x[1],t.hp/t.maxHp,this.tI!==t);
+    const ic = t.hero && !t.dummy ? face(t) : bg(ui(t.kind === 'tower' ? 'tower' : t.epic ? 'dragon' : 'skull')); if (this.tI !== t) { this.tI = t;this.tg.classList.toggle('friendly',t.team===m.team); c[0].style = ic; c[0].style.borderColor = t.team === m.team ? 'var(--blue)' : 'var(--red)'; } set(x[0].children[0], 'text', t.name + (t.kind === 'hero' ? `  Lv.${t.level}` : '')); set(x[0].children[1], 'text', `${Math.ceil(t.hp)} / ${Math.round(t.maxHp)}`); set(x[1].firstChild, 'transform', `scaleX(${(t.hp / t.maxHp).toFixed(3)})`); set(x[2], 'text', t.s ? `物攻 ${Math.round(t.s.ad)}　法攻 ${Math.round(t.s.ap || 0)}　物防 ${Math.round(t.s.armor || 0)}　法防 ${Math.round(t.s.mr || 0)}` : ''); }
   meFrame(u, now) {
     const E = this.e, m = this.m, sh = u.buffs.reduce((a, b) => a + (b.shield > 0 ? b.shield : 0), 0), tot = Math.max(u.maxHp, u.hp + sh); set(E.hp, 'transform', `scaleX(${(u.hp / tot).toFixed(3)})`); set(E.hpl, 'transform', `scaleX(${(u.hp / tot).toFixed(3)})`); set(E.sh, 'transform', `translateX(${((u.hp / tot) * 100).toFixed(1)}%) scaleX(${(sh / tot).toFixed(3)})`); set(E.seg, '--seg', (100000 / tot).toFixed(2) + '%'); set(E.hpt, 'text', `${Math.ceil(u.hp)} / ${Math.round(u.maxHp)}${sh > 0 ? ` (+${Math.round(sh)})` : ''}`); set(E.mp, 'transform', `scaleX(${(u.mp / (u.maxMp || 1)).toFixed(3)})`); set(E.mpt, 'text', `${Math.floor(u.mp)} / ${Math.round(u.maxMp)}`); set(E.lvn, 'text', u.level); set(E.lv, '--xp', (u.level >= 15 ? 100 : (u.xpNow / XP[u.level - 1]) * 100).toFixed(0) + '%');
-    const c = (o, at, len, av, mp) => { const left = at - now, on = left > 0.03; set(o.s, '--cd', on ? ((1 - Math.min(1, left / len)) * 100).toFixed(0) + '%' : '100%'); set(o.t, 'text', on ? (left < 3 ? left.toFixed(1) : Math.ceil(left)) : ''); set(o.b, '.no', !av); set(o.b, '.nomp', !!mp); }; for (let i = 0; i < 4; i++) { const o = this.sb[i], lv = u.skills[i], q = u.hero.skills[i]; c(o, u.cds[i], q.cd(Math.max(1, lv)) * (1 - u.s.cdr), lv > 0, u.mp < m.sim.skillCost(u, i)); if (o.lv !== lv) { o.lv = lv; [...o.dots.children].forEach((d, j) => d.classList.toggle('on', j < lv)); } set(o.b, '.up', m.sim.canLearn(u, i)); if (i === 3) set(o.b, '.rdy', lv > 0 && u.cds[3] <= now); } for (let i = 0; i < 2; i++) { const d = SPELLS[u.spells[i]]; c(this.sb[4 + i], u.spellCd[i], d.cd, true); }
+    set(this.dock,'.hcLow',u.alive&&u.hp<u.maxHp*.32);
+    const c = (o,at,len,av,mp) => {
+      const left=at-now,on=left>.03;
+      set(o.s,'--cd',on?((1-Math.min(1,left/len))*100).toFixed(0)+'%':'100%');
+      set(o.t,'text',on?(left<3?left.toFixed(1):Math.ceil(left)):'');
+      set(o.b,'.no',!av);set(o.b,'.nomp',!!mp);set(o.b,'.hcCasting',on);
+      set(o.b,'.hcLast',on&&left<1&&av&&!mp);
+      set(o.b,'.hcHeld',m.ctl?.aim?.k===o.key&&m.ctl.aim.i===o.i);
+      if(o.cooling && !on && av && !mp)o.readyUntil=now+.54;
+      o.cooling=on;
+      set(o.b,'.hcBack',!on&&now<o.readyUntil);
+    };
+    for(let i=0;i<4;i++){
+      const o=this.sb[i],lv=u.skills[i],q=u.hero.skills[i],lack=u.mp<m.sim.skillCost(u,i);
+      c(o,u.cds[i],q.cd(Math.max(1,lv))*(1-u.s.cdr),lv>0,lack);
+      if(o.lv!==lv){
+        o.lv=lv;
+        [...o.dots.children].forEach((d,j)=>d.classList.toggle('on',j<lv));
+      }
+      set(o.b,'.up',m.sim.canLearn(u,i));
+      if(i===3)set(o.b,'.rdy',lv>0&&u.cds[3]<=now&&!lack);
+    }
+    for(let i=0;i<2;i++){
+      const d=SPELLS[u.spells[i]];
+      c(this.sb[4+i],u.spellCd[i],d.cd,true);
+    }
     set(this.gb, 'html', `<i class="ico" style='${bg(ui('coin', '#ffe9a8', '#d99a34'))}'></i>${Math.floor(u.goldNow)}`); set(this.au, 'text', '自动购买'); if (this.auOn !== u.autoBuy) { this.auOn = u.autoBuy; this.au.setAttribute('aria-pressed', String(!!u.autoBuy)); } u.items.forEach((it, i) => { if (this.ib[i].v !== it) { this.ib[i].v = it; this.ib[i].style.backgroundImage = it ? itemIcon(it) : ''; this.ib[i].classList.toggle('empty', !it); this.ib[i].setAttribute('aria-label', it ? ITEMS[it].name : '空装备栏 · 打开商店'); } }); if (this.frameN % 12 === 0) {
       const [a, w] = u.autoBuy ? [null] : this.next();
       const show = !!a && !this.shopUI.on;

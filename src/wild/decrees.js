@@ -1,6 +1,7 @@
 /** Each ultimate is a single indexed draw. Position, source and release
  * coordinates stay in casting space. The vertex shader drives all three
  * poses from absolute dates in seconds, including the secondary strikes. */
+import {meteor} from './skill-reliefs.js';
 const {PI:pi,cos,sin}=Math, tau=2*pi;
 
 export function decreeForms(sword,polar){
@@ -53,15 +54,15 @@ export function decreeForms(sword,polar){
         const y=.17+t*t*3.1+.3*sin(t*tau)+height;
         f.dot([sign*sin(angle)*r,y,cos(angle)*r],
           [sign*sin(angle+.78)*r*.58,.07+.11*y,cos(angle+.78)*r*.58],
-          [sign*sin(angle-.31)*r*.94,y+1.96+.92*t,cos(angle-.31)*r],
-          [.216+.103*t,.355+.112*t,.76+.31*t],tone,k,.87);
+          [sign*sin(angle+.22)*r*1.07,y+1.48,cos(angle+.22)*r+1.49],
+          [.216+.103*t,.355+.112*t,.79+.52*t],tone,k,.87,0,0,0,2,sign,t);
       }
       const radius=t=>(.12+.25*sin(2.4*t)+.12*t)*(.91+.09*cos(54*pi*t));
       for(let j=0;j<10;j++){
         f.strip(88,(t,s)=>{
           const a=(j+(s+1)*.5)*tau/10, r=radius(t);
-          const facet=.79+.21*cos(54*pi*t+j*pi);
-          spine(t,sin(a)*r,cos(a)*r,.27+.24*cos(a),(j%2?.56:1.03)*facet);
+          const facet=.69+.31*cos(54*pi*t+j*pi);
+          spine(t,sin(a)*r,cos(a)*r,.23+.21*cos(a),(j%2?.26:.82)*facet);
         });
       }
       // Scalloped scales along both flanks, with an open silhouette
@@ -78,19 +79,19 @@ export function decreeForms(sword,polar){
         const b=.07+j*.046;
         f.strip(7,(q,s)=>{
           const t=b+.026*s-.079*q;
-          spine(t,.044*s,radius(t)*(.74+q*1.42),.85,2.1);
+          spine(t,.044*s,radius(t)*(.74+q*1.42),.34+.56*q,.34+q*1.43);
         });
       }
       for(const side of [-1,1])f.strip(64,(t,s)=>{
         const a=t*5.1*pi+s*.041;
-        spine(t,side*.57*sin(a),.58*cos(a),.97,2.52);
+        spine(t,side*.57*sin(a),.58*cos(a),.97,1.92);
       });
       // Head axes face inwards. The jaw, brows, whiskers and branching
       // antlers share the final trajectory, with independent silhouettes.
       function head(x,y,z,hue,k){
         const X=sign*(2.28-.85*x+.52*z),Y=3.27+y+.18*x,Z=3.72+.52*x+.85*z;
         f.dot([X,Y,Z],[sign*2.92+.43*X-1.05*sign,.14+.29*Y,.45*Z-.62],
-          [X-.81*sign,Y+2.84,Z+.42],[.319,.467,1.07],hue,k,.93);
+          [X+1.36*sign,Y+1.53,Z+1.04],[.319,.467,1.31],hue,k,.93,0,0,0,2,sign,1);
       }
       const jaw=[[-.25,0,.39],[.09,.14,.58],[.46,.12,.55],[.69,.04,.35],[1.07,.09,.35],[1.21,.11,.16]];
       for(let n=0;n<10;n++)f.strip(5,(_,s,j)=>{
@@ -136,7 +137,7 @@ export function decreeForms(sword,polar){
           const y=.24+1.53*sin(a)+s*w*(i?.043:.31)+.16*i;
           const q=z+.074*cos(a);
           f.dot([x,y,q],[x*.22,0,z],[x*1.31,y*1.42+.33,q],beat,
-            second?.94:.04,i?2.1:1.55,i?.61:.53,i?0:s);
+            second?.94:.04,i?1.93:1.29,i?.49:.41,i?0:s);
         });
       }
       for(let j=0;j<33;j++){
@@ -144,7 +145,7 @@ export function decreeForms(sword,polar){
         f.strip(2,(t,s)=>{
           const a=t-.5,w=s*.087*sin(t*pi);
           f.dot([x+.19*a+w,y+.49*a-w,z-.027*a],[x*.6,0,z],[x*1.73-w,y*1.7+.77,z],
-            [hit-.079,hit+.05,hit+.41+.15*sin(j*5)],.5+.43*s,s<0?1.43:2.48,.78);
+            [hit-.079,hit+.05,hit+.38+.15*sin(j*5)],.5+.43*s,s<0?1.43:2.48,.78);
         });
       }
     }
@@ -157,8 +158,7 @@ export function decreeForms(sword,polar){
       const time=.32+.24*wave,n=6+wave*2;
       circle(f,4.84,time,time+.39,n*2);
       for(let i=0;i<n;i++){
-        const a=(i+.33*wave)*tau/n,hit=time+.018*sin(i*3.4);
-        const r=wave===2&&!i?.15:1.41+2.92*(.5+.5*cos(19.35*i+wave*2.5));
+          const {angle:a,radius:r}=meteor(wave,i),hit=time+.018*sin(i*3.4);
         const x=r*sin(a),z=r*cos(a),size=(r<1?1.86:.88+.21*sin(a));
         const drop=10.5+3.19*cos(i*3.4);
         for(let j=0;j<4;j++)f.strip(15,(t,s)=>{
@@ -181,15 +181,21 @@ export function decreeForms(sword,polar){
   }
 
   function pulse(f){
-    circle(f,6.16,.26,.7,12);
-    for(let j=0;j<18;j++){
-      const a=j*tau/18;
-      for(let layer=0;layer<2;layer++)f.strip(18,(t,s,i)=>{
-        const r=.36+t*5.81, w=.23*sin(92*i+j*8)+s*(layer?.031:.19);
-        const h=.13+(t**4)*(.96+.58*cos(7*j))+.16*(1+sin(17*i+j));
-        const p=polar(a,r,h,w);
-        f.dot(p,polar(a,r,.11,w*.27),polar(a,r,h+.49,w),
-          [.16+.082*t,.26+.041*t,.46+.095*sin(12*j)],.3+.66*layer,2.39,.86,layer?0:s);
+    // A counter-rotating armature overhead charges the six discharge
+    // sites. Actual strikes are separate meshes driven by resolved pulses.
+    circle(f,6.16,.18,.78,12);
+    for(let j=0;j<12;j++)for(let layer=0;layer<2;layer++){
+      const a=j*tau/12,sign=layer?1:-1;
+      f.strip(13,(t,s)=>{
+        const b=a+.433*t,r=1.49+layer*.59+s*.061*sin(t*pi);
+        const h=3.52+.22*sin(b*6)+.21*layer;
+        f.dot(polar(b,r,h),polar(b,.35,1.72),polar(b,r*1.38,h+1.89),
+          [.007,.14,.917],layer?.87:.16,2.15,.88,0,a,.082,5,sign*2.21);
+      });
+      f.strip(3,(t,s)=>{
+        const r=1.92+.67*t,w=s*.136*sin(pi*t),h=3.42+.5*t;
+        f.dot(polar(a,r,h,w),polar(a,.58,1.61),polar(a+.26*sign,r*1.51,h+.82,w),
+          [.032,.176,.89],layer?.07:.95,1.46,.77,0,a,.129,5,sign*2.21);
       });
     }
   }

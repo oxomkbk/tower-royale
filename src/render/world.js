@@ -120,8 +120,10 @@ export class World {
       B.add('gold',prism(8,1,.98,.061),place(x,y+.221,z,r));
       lantern(B, place(x,y+.25,z,r,1.45),'glowG'); }
     buildLandmarks(B);
+    this.lanternSites=markers;
     this.festival=festival(B,this.foliage.boughs,markers);
-    this.root.add(this.festival.group,B.build());
+    this.landmarks=B.build();
+    this.root.add(this.festival.group,this.landmarks);
     shared.irradiance.value=this.festival.volume; const bg = new T.PlaneGeometry(0.95, 2.9, 4, 12); bg.translate(0, -1.45, 0.14); for (const [L, m] of [[banB, bannerMat(['#12607e', '#0b3550'], '苍')], [banR, bannerMat(['#a0271c', '#5a120e'], '炎')]]) { const im = new T.InstancedMesh(bg, m, L.length); L.forEach((p, i) => im.setMatrixAt(i, place(...p))); im.castShadow = true; im.computeBoundingSphere(); this.root.add(im); }
     this.geoT = [0, 1].map((t) => [1, 2, 3].map((i) => towerGeometry(t, i))); this.rub = [0, 1].map(rubbleGeometry); this.cbase = [0, 1].map(crystalBase); this.guardians=[0,1].map(guardian);
   }

@@ -1,5 +1,6 @@
 /** Hero select: a live hero in the real battlefield, kit details, in-engine skill demos and match setup. */
 import * as T from 'three';
+import {sign,navigate} from './court-menu.js';
 import { el, add, btn, bar } from './dom.js';
 import { HEROES } from '../data/heroes.js';
 import { ROLES, POSITIONS, DIFFICULTY, MODES, SPELLS, SPELL_KEYS } from '../data/rules.js';
@@ -16,27 +17,100 @@ import { portrait } from './portrait.js';
 import { skillIcon, spellIcon, itemIcon, ui } from './icons.js';
 import { ITEMS } from '../data/items.js';
 import { itemHtml } from './shop.js';
+import {portraitLens,lensEase,presentHero} from './portrait-lens.js';
+import {heroStudio} from './hero-studio.js';
 export const SPOT = { x: -57, z: 44, yaw: -0.2 };
 export class Lobby {
   constructor(app) { this.app = app; this.spot = SPOT; this.st = app.stage; const L = settings.last; this.hero = HEROES[L.hero] ? L.hero : 'lingxiao'; this.skin = L.skin || 0; this.mode = L.mode || 'classic'; this.diff = L.diff || 'normal'; this.spells = L.spells || null; this.pos = L.pos || HEROES[this.hero].pos[0]; this.yaw = 0; this.dist = 1; this.t = 0; this.sel = 0; this.ac = new AbortController(); this.set = new Pavilion(this.st); this.set.shade(new T.Vector3()); this.build(); this.pickHero(this.hero, true); this.input(); }
   build() {
-    const r = (this.root = el('div#lobby')), A = this.app; A.ui.append(r); const h = el('header', '', ''), ic = (g, n, f) => btn(`<i class="ico" style='background-image:${ui(g)}'></i>`, 'rb', f, n); this.mn = el('div', 'mname'); add(h, btn('<i></i>返回', 'back', () => A.toLobby()), el('h1', '', '选择英雄'), this.mn, el('span', 'sp'), ic('people', '英雄图鉴', () => A.panels.show('heroes')), ic('i_sword', '装备图鉴', () => A.panels.show('items')), ic('gear', '设置', () => A.panels.show('game')));
-    const l = el('div', 'lleft'), rl = el('div', 'roles'); for (const [k, n] of [['all', '全部'], ...Object.entries(ROLES)]) { const b = btn(k === 'all' ? '全部' : `<i class="ico" style='background-image:${ui(k)}'></i>`, k === 'all' ? 'on' : '', () => { [...rl.children].forEach((x) => x.classList.toggle('on', x === b)); for (const c of this.grid.children) c.classList.toggle('off', k !== 'all' && c.h.role !== k); }, n); rl.append(b); } this.grid = el('div', 'hgrid scroll'); for (const q of Object.values(HEROES)) { const c = btn(`<i class="ico" style='background-image:${ui(q.role)}'></i><span>${q.name}</span>`, 'hcard', () => this.pickHero(q.id)); c.h = q; c.style.backgroundImage = `url(${portrait(q.id)})`; this.grid.append(c); } add(l, rl, this.grid);
-    this.mid = el('div', 'lmid'); this.info = el('div', 'lright panel pe'); const f = el('div', 'lfoot'); this.cb = el('div', 'comp'); this.cr = el('div', 'comp r'); const df = el('div', 'diffs'); for (const d of Object.values(DIFFICULTY)) { const b = btn(d.name, '', () => { this.diff = d.key; this.sync(); }); b.k = d.key; df.append(b); } this.df = df; this.opt = el('div', 'row'); add(f, add(el('div', 'line'), this.cb, el('span', 'vs', '对'), this.cr), add(el('div', 'lset'), this.opt, df), btn('<span>进入战场</span>', 'cta', () => this.start())); add(r, h, l, this.mid, this.info, f);
+    const A=this.app;
+    const r=this.root=el('div#lobby','courtDraft');
+    A.ui.append(r);
+    this.mn=el('div','mname');
+    const shortcut=(k,n,pane)=>btn(sign(k),'rb',()=>A.panels.show(pane),n);
+    const header=add(el('header'),btn('<i></i>返回','back',()=>A.toLobby()),
+      el('h1','','选择英雄'),this.mn,el('span','sp'),
+      shortcut('people','英雄图鉴','heroes'),shortcut('i_sword','装备图鉴','items'),shortcut('gear','设置','game'));
+    const roles=el('div','roles','',{role:'group','aria-label':'职业筛选'});
+    this.grid=el('div','hgrid scroll','',{role:'group','aria-label':'英雄'});
+    for(const [k,n] of [['all','全部'],...Object.entries(ROLES)]){
+      const b=btn(k==='all'?'全部':`<i class="ico" style='background-image:${ui(k)}'></i><span>${n}</span>`,'',()=>{
+        for(const tab of roles.children){
+          tab.classList.toggle('on',tab===b);
+          tab.setAttribute('aria-pressed',tab===b);
+        }
+        for(const c of this.grid.children)c.classList.toggle('off',k!=='all'&&c.h.role!==k);
+        this.grid.scrollTop=0;
+      },n);
+      b.classList.toggle('on',k==='all');b.setAttribute('aria-pressed',k==='all');
+      roles.append(b);
+    }
+    for(const q of Object.values(HEROES)){
+      const c=btn(`<img alt="" draggable="false" src="${portrait(q.id)}">
+        <span>${q.name}</span>
+        <small>${ROLES[q.role]}</small>`,'hcard',()=>this.pickHero(q.id),q.name+' · '+ROLES[q.role]);
+      c.h=q;c.style.setProperty('--ink',q.color);this.grid.append(c);
+    }
+    for(const group of [roles,this.grid])navigate(group,[...group.children],b=>b.click());
+    this.mid=el('div','lmid');
+    this.info=el('div','lright panel pe');
+    this.cb=el('div','comp');this.cr=el('div','comp r');
+    const lineup=add(el('div#cmLineup','line'),this.cb,el('span','vs','对'),this.cr);
+    this.teamsButton=btn(sign('lineup')+'阵容','cmTeams',()=>this.showTeams(!r.classList.contains('lineOpen')));
+    this.teamsButton.setAttribute('aria-controls','cmLineup');
+    this.teamsButton.setAttribute('aria-expanded','false');
+    this.df=el('div','diffs','',{role:'group','aria-label':'AI 难度'});
+    for(const d of Object.values(DIFFICULTY)){
+      const b=btn(d.name,'',()=>{this.diff=d.key;this.sync()});
+      b.k=d.key;this.df.append(b);
+    }
+    navigate(this.df,[...this.df.children],b=>b.click());
+    this.opt=el('div','row');
+    const action=btn('<span>进入战场</span>','cta',()=>this.start());
+    const foot=add(el('div','lfoot'),this.teamsButton,lineup,add(el('div','lset'),this.opt,this.df),action);
+    add(r,header,add(el('div','lleft'),roles,this.grid),this.mid,this.info,foot);
+    this.studio=heroStudio(r,this.st,this.ac.signal,()=>HEROES[this.hero].name);
+    const opt={signal:this.ac.signal};
+    window.addEventListener('pointerdown',e=>{
+      if(r.classList.contains('lineOpen')&&!this.teamsButton.contains(e.target)&&!lineup.contains(e.target))this.showTeams(false);
+    },opt);
+    window.addEventListener('keydown',e=>{
+      if(A.panels.open||e.key!=='Escape'||e.repeat||A.busy)return;
+      if(r.classList.contains('lineOpen'))this.showTeams(false);
+      else if(this.demo){this.stopDemo();this.drawInfo()}
+    },opt);
+  }
+  showTeams(on){
+    this.root.classList.toggle('lineOpen',on);
+    this.teamsButton.setAttribute('aria-expanded',on);
   }
   setMode(m) { const had = this.mode; this.mode = m; if ((had === 'spectate') !== (m === 'spectate') || !this.teams) this.roll(); if (m === 'custom') { if (had === 'spectate') this.cfg = null; this.sync(); this.custom(); return; } this.sync(); }
-  sync() { this.mn.textContent = MODES[this.mode].name; this.df.style.display = this.mode === 'training' ? 'none' : ''; this.cr.parentNode.style.visibility = this.mode === 'training' ? 'hidden' : ''; for (const b of this.df.children) b.classList.toggle('on', b.k === this.diff); this.opt.innerHTML = ''; if (this.mode === 'custom') this.opt.append(btn('编辑对局', 'b1 sm', () => this.custom())); else if (this.mode !== 'spectate') { const s = el('select', '', POS.map((p) => `<option value="${p}" ${p === this.pos ? 'selected' : ''}>${POSITIONS[p]}${HEROES[this.hero].pos.includes(p) ? '（推荐）' : ''}</option>`).join(''), { 'aria-label': '分路' }); s.addEventListener('change', () => { this.pos = s.value; this.roll(); this.sync(); }); this.opt.append(el('span', 'dim', '分路'), s); } this.comp(); settings.last = { hero: this.hero, skin: this.skin, mode: this.mode, diff: this.diff, pos: this.pos, spells: this.spells }; save('last'); }
+  sync() { this.mn.textContent = MODES[this.mode].name; this.teamsButton.hidden=this.mode==='training';this.showTeams(false); this.df.style.display = this.mode === 'training' ? 'none' : ''; this.cr.parentNode.style.visibility = this.mode === 'training' ? 'hidden' : ''; for(const b of this.df.children){
+      b.classList.toggle('on',b.k===this.diff);b.setAttribute('aria-pressed',b.k===this.diff);
+    } this.opt.innerHTML = ''; if (this.mode === 'custom') this.opt.append(btn('编辑对局', 'b1 sm', () => this.custom())); else if (this.mode !== 'spectate') { const s = el('select', '', POS.map((p) => `<option value="${p}" ${p === this.pos ? 'selected' : ''}>${POSITIONS[p]}${HEROES[this.hero].pos.includes(p) ? '（推荐）' : ''}</option>`).join(''), { 'aria-label': '分路' }); s.addEventListener('change', () => { this.pos = s.value; this.roll(); this.sync(); }); this.opt.append(el('span', 'dim', '分路'), s); } this.comp(); settings.last = { hero: this.hero, skin: this.skin, mode: this.mode, diff: this.diff, pos: this.pos, spells: this.spells }; save('last'); }
   roll() { this.teams = draft(this.mode === 'spectate' ? [] : [{ team: 0, pos: this.pos, hero: this.hero }]); const m = this.teams[0].find((x) => x.pos === this.pos && x.hero === this.hero); if (m) { m.skin = this.skin; m.me = true; } }
   comp() { const T = this.mode === 'custom' && this.cfg ? this.cfg.teams : this.teams, f = (x) => `<div class="c ${x.me && this.mode !== 'spectate' ? 'me' : ''}"><div class="p" style="background-image:url(${portrait(x.hero, x.skin)})"></div><b>${HEROES[x.hero].name}</b><small>${POSITIONS[x.pos]}${x.me && this.mode !== 'spectate' ? ' · 你' : ' · AI'}</small></div>`; this.cb.innerHTML = T[0].map(f).join(''); this.cr.innerHTML = T[1].map(f).join(''); }
   pickHero(id, first) {
-    if (!first && id === this.hero) { this.stopDemo(true); this.drawInfo(); this.model3d(); return; } this.stopDemo(true); if (!first) { this.skin = 0; this.spells = null; } this.hero = id; const h = HEROES[id]; if (!first || !h.pos.includes(this.pos)) this.pos = first ? this.pos : h.pos[0]; for (const c of this.grid.children) c.classList.toggle('on', c.h.id === id); this.roll(); this.drawInfo(); this.sync(); this.model3d();
+    if (!first && id === this.hero) { this.stopDemo(true); this.drawInfo(); this.model3d(); return; } this.stopDemo(true); if (!first) { this.skin = 0; this.spells = null; } this.hero = id; const h = HEROES[id]; if (!first || !h.pos.includes(this.pos)) this.pos = first ? this.pos : h.pos[0]; for(const c of this.grid.children){
+      c.classList.toggle('on',c.h.id===id);c.setAttribute('aria-pressed',c.h.id===id);
+      if(c.h.id===id&&!c.classList.contains('off'))c.scrollIntoView({block:'nearest'});
+    } this.roll(); this.drawInfo(); this.sync(); this.model3d();
   }
   drawInfo() {
-    const h = HEROES[this.hero], sp = this.spells || h.spells; this.mid.innerHTML = ''; const sk = el('div', 'skins pe'); LOOKS[h.id].skins.forEach((s, i) => { const b = btn(`<i></i><span>${s.name}</span>`, i === this.skin ? 'on' : '', () => { this.stopDemo(true); this.skin = i; this.app.portraits([[h.id, i]]); const m = this.teams[0].find((x) => x.me); if (m) m.skin = i; this.drawInfo(); this.comp(); this.model3d(); this.sync(); }); const c = LOOKS[h.id].skins[i].p || LOOKS[h.id].p; b.firstChild.style.backgroundImage = portrait.has(h.id, i) ? `url(${portrait(h.id, i)})` : `linear-gradient(135deg,${c.main || LOOKS[h.id].p.main},${c.sub || LOOKS[h.id].p.sub})`; sk.append(b); }); clearTimeout(this.pt); this.pt = setTimeout(() => { const n = LOOKS[h.id].skins.findIndex((_, i) => !portrait.has(h.id, i)); if (n < 0 || this.demo || !this.root.isConnected) return; this.app.portraits([[h.id, n]]); this.drawInfo(); }, 350);
+    const h = HEROES[this.hero], sp = this.spells || h.spells; this.mid.innerHTML = ''; const sk = el('div', 'skins pe'); LOOKS[h.id].skins.forEach((s, i) => { const b = btn(`<i></i><span>${s.name}</span>`, i === this.skin ? 'on' : '', () => { this.stopDemo(true); this.skin = i; this.app.portraits([[h.id, i]]); const m = this.teams[0].find((x) => x.me); if (m) m.skin = i; this.drawInfo(); this.comp(); this.model3d(); this.sync(); }); const c = LOOKS[h.id].skins[i].p || LOOKS[h.id].p; b.firstChild.style.backgroundImage = portrait.has(h.id, i) ? `url(${portrait(h.id, i)})` : `linear-gradient(135deg,${c.main || LOOKS[h.id].p.main},${c.sub || LOOKS[h.id].p.sub})`; b.setAttribute('aria-pressed',this.skin===i);sk.append(b); }); clearTimeout(this.pt); this.pt = setTimeout(() => { const n = LOOKS[h.id].skins.findIndex((_, i) => !portrait.has(h.id, i)); if (n < 0 || this.demo || !this.root.isConnected) return; this.app.portraits([[h.id, n]]); this.drawInfo(); }, 350);
     add(this.mid, el('div', 'hname', `<h2>${h.name}</h2><div><p>${h.title}</p><i class="ico" style='background-image:${ui(h.role)}'></i><b>${ROLES[h.role]}</b></div>`), el('div', 'hquote', h.quote), sk, el('div', 'hint', '拖动旋转 · 滚轮拉近 · 点击英雄展示招式'));
-    const I = this.info; I.innerHTML = ''; const tabs = el('div', 'ltabs'), B = el('div', 'lbody scroll'), P = { sk: '技能', at: '属性', it: '出装' }; for (const [k, n] of Object.entries(P)) { const b = btn(n, k === (this.tabK ||= 'sk') ? 'on' : '', () => { if(k!=='sk') this.stopDemo(); this.tabK = k; this.drawInfo(); }); tabs.append(b); } add(I, tabs, B); this.showSk = () => {};
+    const move=step=>{
+      const choices=[...this.grid.children].filter(c=>!c.classList.contains('off'));
+      const i=choices.findIndex(c=>c.h.id===this.hero);
+      choices[i<0?(step>0?0:choices.length-1):(i+step+choices.length)%choices.length]?.click();
+    };
+    const turn=step=>btn(sign(step<0?'left':'right'),'cmTurn pe',()=>move(step),step<0?'上一位英雄':'下一位英雄');
+    this.root.style.setProperty('--ink',h.color);
+    this.lens??=portraitLens(close=>{this.dist=close ? .57 : 1});
+    this.mid.append(this.lens,turn(-1),turn(1));
+    const I = this.info; I.innerHTML = ''; const tabs = el('div', 'ltabs'), B = el('div', 'lbody scroll'), P = { sk: '技能', at: '属性', it: '出装' }; for (const [k, n] of Object.entries(P)) { const b = btn(n, k === (this.tabK ||= 'sk') ? 'on' : '', () => { if(k!=='sk') this.stopDemo(); this.tabK = k; this.drawInfo(); }); b.setAttribute('aria-pressed',k===this.tabK);tabs.append(b); } add(I, tabs, B); this.showSk = () => {};
     if (this.tabK === 'sk') {
-      const ss = el('div', 'sks'), d = el('div', 'skd'); const show = (i, demo) => { this.sel = i; [...ss.children].forEach((b, j) => b.classList.toggle('on', j === i + 1)); d.innerHTML = i < 0 ? `<h4>${h.passive.name}<small>被动</small></h4><p>${h.passive.desc}</p>` : `<h4>${h.skills[i].name}<small>${i === 3 ? '大招' : '技能 ' + (i + 1)}</small></h4><div class="cost num"><span>冷却 <b>${h.skills[i].cd(1).toFixed(0)}</b> 秒</span><span>法力 <b>${h.skills[i].cost}</b></span></div><p>${h.skills[i].desc(1)}</p>`; if (i >= 0) d.append(btn(`<span>${this.demo && demo ? '停止演示' : '播放技能演示'}</span>`, 'b1 sm', () => (this.demo ? (this.stopDemo(), show(i)) : (this.startDemo(i), show(i, true))))); }; for (let i = -1; i < 4; i++) { const b = btn('', 'sk' + (i === 3 ? ' ult' : ''), () => { if (i >= 0) this.startDemo(i); else this.stopDemo(); show(i, true); }, i < 0 ? h.passive.name : h.skills[i].name); b.style.backgroundImage = skillIcon(h.id, i); ss.append(b); } add(B, ss, d, el('div', 'knot'), el('h5', '', '战法'), el('p','sty',h.style));
+      const ss = el('div', 'sks'), d = el('div', 'skd'); const show = (i, demo) => { this.sel = i; [...ss.children].forEach((b,j)=>{b.classList.toggle('on',j===i+1);b.setAttribute('aria-pressed',j===i+1)}); d.innerHTML = i < 0 ? `<h4>${h.passive.name}<small>被动</small></h4><p>${h.passive.desc}</p>` : `<h4>${h.skills[i].name}<small>${i === 3 ? '大招' : '技能 ' + (i + 1)}</small></h4><div class="cost num"><span>冷却 <b>${h.skills[i].cd(1).toFixed(0)}</b> 秒</span><span>法力 <b>${h.skills[i].cost}</b></span></div><p>${h.skills[i].desc(1)}</p>`; if (i >= 0) d.append(btn(`${sign(this.demo&&demo?'stop':'play')}<span>${this.demo && demo ? '停止演示' : '播放技能演示'}</span>`, 'b1 sm', () => (this.demo ? (this.stopDemo(), show(i)) : (this.startDemo(i), show(i, true))))); }; for (let i = -1; i < 4; i++) { const b = btn('', 'sk' + (i === 3 ? ' ult' : ''), () => { if (i >= 0) this.startDemo(i); else this.stopDemo(); show(i, true); }, i < 0 ? h.passive.name : h.skills[i].name); b.dataset.caption=i<0?'被动':i===3?'大招':'技能 '+(i+1);b.style.backgroundImage = skillIcon(h.id, i); ss.append(b); } add(B, ss, d, el('div', 'knot'), el('h5', '', '战法'), el('p','sty',h.style));
       const talents = el('div','talents');
       for (const [title,n] of [['输出',h.rate.dmg],['控制',h.rate.cc],['机动',h.rate.mob],['生存',h.rate.tank]]){
         const stat=el('div','',`<span>${title}</span><i><b style="width:${10*n}%"></b></i><strong>${n}</strong>`);
@@ -94,12 +168,18 @@ export class Lobby {
     this.act += dt;
     if(this.act>9) {this.act=0;this.playAct();}
     this.m.group.rotation.y = this.yaw + .18 + .42*Math.exp(-this.born*6);
+    presentHero(this.m,-this.m.group.rotation.y,this.born,this.closeFrame?1:0,dt);
     this.an.update(dt,0);
     this.m.motion(dt,0,0,0);
     this.m.u.pow.value = Math.max(0,this.m.u.pow.value-dt);
-    const zoom = this.dist, k = this.m.L.scale || 1;
-    const aim = .655*k + Math.max(0,1-zoom)*1.84;
+    const zoom = this.framing=lensEase(this.framing??1,this.dist,dt), k = this.m.L.scale || 1;
+    if(this.closeFrame!==(this.dist<.88)){
+      this.closeFrame=this.dist<.88;
+      this.lens.sync(this.closeFrame);
+    }
+    const aim = (.655 + Math.max(0,1-zoom)*1.42)*k;
     this.set.frame(dt,{d:(5.56+.55*Math.exp(-this.born*5))*zoom*k,y:aim+.85*zoom,aim});
+    this.studio();
   }
   /* ---- setup ---- */
   config() {

@@ -21,7 +21,11 @@ export const outfits={
   lingxiao:{name:'赤麟',base:'#073443',fill:'#008f91',gem:'#ffad48',ice:'#fff0b7',trim:'#ffd261',
     motif:F.dragon,tip:F.scale,span:.239,rise:.092,panels:4,width:.156,len:1.08,split:.33},
   zhuguang:{name:'逐日',base:'#103d33',fill:'#139760',gem:'#ffc337',ice:'#fff9c9',trim:'#ffd681',
-    motif:F.feather,tip:F.brocade,span:.202,rise:.128,panels:3,width:.112,len:.84,split:.34}
+    motif:F.feather,tip:F.brocade,span:.202,rise:.128,panels:3,width:.112,len:.84,split:.34},
+  zhenyue:{name:'玄武',base:'#192231',fill:'#a34327',gem:'#ff9b42',ice:'#ffe0aa',trim:'#ffc471',
+    motif:F.lamellar,tip:F.plate,span:.255,rise:.071,panels:4,width:.17,len:.905,split:.39},
+  leisun:{name:'惊蛰',base:'#1d183e',fill:'#5049c8',gem:'#65edff',ice:'#ebeaff',trim:'#dbd2ff',
+    motif:F.flame,tip:F.star,span:.19,rise:.157,panels:3,width:.085,len:.79,split:.49}
 };
 
 // Three nested cuts form a setting, a dark recess and a luminous gemstone.
@@ -96,8 +100,10 @@ function mantle(t,s,side) {
       t.sheet(6,8,(u,v,q)=>edge(lerp(a,b,u),lerp(lo,hi,v),q,lift),
         (u,v)=>weight(lerp(lo,hi,v)),{col,col2,pbr,lay,flip:side<0});
     };
+    const plate=t.d.ix.length;
     part(0,1,0,1,0,s.trim,s.trim,metal);
     part(.071,.929,.025,.915,.006,s.base,i%2?s.fill:s.ice,enamel,s.tip);
+    if(!i)t.keep(plate);
     part(.453,.547,.164,.816,.009,i%2?s.trim:s.gem,s.ice,light);
     if(bow||!i){
       const q=[];
@@ -116,13 +122,15 @@ function comb(t,s,side) {
   const h=t.J.Head, moon=t.L.top==='fitted', bow=t.L.top==='light';
   const base=h.y+(moon?.16:.146), start=moon?.101:.087;
   const w=()=>[['Head',1]];
-  if(t.L.top==='armor'){
+  if(t.L.weapon==='spear'){
     // The dragon's fluted antlers turn away from the brows before rising.
     const crown=new T.CatmullRomCurve3([[.09,.136,.028],[.119,.163,.011],
       [.162,.205,-.054],[.173,.278,-.092],[.187,.31,-.138]]
       .map(([x,y,z])=>V(x*side,h.y+y,h.z+z)));
     const shape=k=>Math.max(.025,(1-k)**.78*(1+.12*Math.sin(k*27)));
+    const antler=t.d.ix.length;
     t.tube(crown.getPoints(16),.026,w,{col:s.trim,pbr:metal,rad:7,taper:shape});
+    t.keep(antler);
     t.tube(crown.getPoints(16).map((p,i)=>p.add(V(side*.007,0,.018).multiplyScalar(shape(i/16)))),
       .011,w,{col:s.base,col2:s.fill,pbr:enamel,rad:5,taper:shape});
     const spur=[crown.getPoint(.39),V(side*.194,h.y+.204,h.z-.068),V(side*.222,h.y+.247,h.z-.128)];
@@ -238,8 +246,10 @@ function crest(t,s,side,chain) {
     };
     const layer=(a,b,c,d,h,n,opts)=>t.sheet(n,10,(u,v,p)=>at(lerp(a,b,u),lerp(c,d,v),p,h),
       (u,v)=>weight(u,lerp(c,d,v)),{flip:side>0,...opts});
+    const plume=t.d.ix.length;
     layer(0,1,0,1,0,4,{col:s.trim,col2:s.ice,pbr:metal});
     layer(.067,.933,.022,.94,.003,4,{col:s.base,col2:i%2?s.fill:s.base,pbr:enamel,lay:s.tip});
+    if(!i||i===count-1)t.keep(plume);
     layer(.445,.555,.12,.87,.007,2,{col:s.fill,col2:s.gem,pbr:light});
     if(bow||dragon)for(let k=1;k<4;k++){
       const v=.24+.144*k,points=[];
@@ -319,18 +329,114 @@ function pennant(t,s,side){
   const sew=(u0,u1,v0,v1,lift,n,m,o)=>t.sheet(n,m,
     (u,v,q)=>point(lerp(u0,u1,u),lerp(v0,v1,v),q,lift),
     (u,v)=>binding(lerp(v0,v1,v)),{flip:side>0,...o});
-  const fill=armor?'#b93829':moon?'#ae348f':s.fill;
+  const fill=t.L.weapon==='spear'?'#b93829':t.L.weapon==='daggers'?'#ae348f':s.fill;
   const tip=armor?'#f4822b':bow?'#6adeaa':s.gem;
+  const edge=t.d.ix.length;
   sew(0,1,0,1,0,7,24,{col:s.base,col2:fill,lay:s.motif,pbr:silk,uvs:[1,4]});
   for(const k of [0,.933])
     sew(k,k+.067,0,1,.003,1,24,{col:s.trim,pbr:metal});
+  t.keep(edge);
   sew(.104,.172,.08,.96,.003,1,22,{col:fill,col2:tip,pbr:light});
   sew(.18,.931,.72,.932,.005,6,5,{col:fill,col2:s.base,lay:s.tip,pbr:enamel});
   sew(.18,.931,.932,.959,.006,6,1,{col:tip,pbr:light});
 }
 
+// The different outer contours remain legible from behind and in silhouette.
+// Build the fittings into the skinned outfit, without separate Mesh children.
+const shaft=new T.CylinderGeometry(1,1,1,8);
+const disk=new T.CylinderGeometry(1,.86,1,8).rotateX(PI/2);
+function badge(t,s){
+  const {weapon}=t.L;
+  const y=t.J.spine_03.y+.019, z=weapon==='hammer'?-.275:-.248;
+  const root=TR(0,y,z,.095);
+  const mount=(g,x,h,b,rz,scale,col,pbr=metal)=>
+    t.add(g,root.clone().multiply(TR(x,h,b,0,0,rz,scale)),'spine_03',{col,pbr});
+  const arm=(a,b,width,colour,pbr)=>{
+    const [x,y]=a,dx=b[0]-x,dy=b[1]-y;
+    mount(shaft,x+dx*.5,y+dy*.5,-.039,Math.atan2(-dx,dy),[width,Math.hypot(dx,dy),width],colour,pbr);
+  };
+  const start=t.d.ix.length;
+  if(weapon==='bow'){
+    // Angled quiver with a flared mouth, ferrules and staggered fletching.
+    const frame=root.clone().multiply(TR(.032,-.022,-.017,0,0,-.55));
+    const set=(g,x,h,b,r,scale,col,pbr=metal)=>
+      t.add(g,frame.clone().multiply(TR(x,h,b,0,0,r,scale)),'spine_03',{col,pbr});
+    set(shaft,0,0,0,0,[.079,.518,.071],s.base,enamel);
+    for(const h of [-.253,-.181,.17,.251])set(shaft,0,h,0,0,[.085,.021,.077],s.trim);
+    for(let i=-2;i<=2;i++){
+      const x=i*.027,h=.411+.041*Math.cos(2.6*i),r=-i*.088;
+      set(shaft,x,.338,-.014,r,[.005,h-.19,.005],s.trim);
+      for(const side of [-1,1])set(prism,x+(side+i)*.01,h,-.014,r-.21*side,[.009,.054,.008],
+        side>0?s.gem:s.ice,side>0?light:enamel);
+    }
+  }else if(weapon==='hammer'){
+    for(const [r,d,c,p] of [[.25,0,s.trim,metal],[.229,-.012,s.base,enamel],[.166,-.03,s.fill,enamel],[.123,-.041,s.trim,metal]]){
+      mount(disk,0,0,d,PI/8,[r,r*1.15,.037],c,p);
+    }
+    for(let i=0;i<8;i++){
+      const a=i*PI/4;
+      mount(facet,.199*Math.sin(a),.229*Math.cos(a),-.038,0,.018,s.trim);
+    }
+  }else if(weapon==='crossbow'){
+    for(const sign of [-1,1])for(let j=0;j<2;j++){
+      const points=[[0,-.21],[sign*(.23-.064*j),.035],[sign*(.123-.051*j),.04],[sign*(.319-.094*j),.352-.107*j]];
+      for(let i=1;i<4;i++)arm(points[i-1],points[i],j?.009:.021,j?s.gem:s.trim,j?light:metal);
+    }
+  }else if(weapon==='daggers'){
+    // Twin hammered crescents, broad at the shoulder and knife-thin at the tips.
+    for(const sign of [-1,1])for(const inset of [false,true]){
+      t.sheet(4,18,(u,v,p)=>{
+        const a=(v-.5)*4.29,w=1-2*u,r=.178+w*(inset?.026:.039)*arc(v);
+        p[0]=sign*(.042+r*Math.cos(a));
+        p[1]=y+r*Math.sin(a)*1.42;
+        p[2]=z-.018-.055*arc(v)+.024*Math.abs(w)-(inset?.013:0);
+      },()=>[['spine_03',1]],{col:inset?s.fill:s.trim,col2:inset?s.gem:s.ice,pbr:inset?light:metal,flip:sign<0});
+    }
+  }else if(weapon==='spear'){
+    // Stepped dorsal scales and the two flared sides of a dragon mask.
+    for(let i=0;i<4;i++)mount(prism,0,-.052-.071*i,-.062+.008*i,0,
+      [.108-.018*i,.153-.017*i,.05],i%2?s.fill:s.trim,i%2?enamel:metal);
+    for(const side of [-1,1])for(let i=0;i<3;i++){
+      mount(prism,side*(.117+.028*i),.112-.065*i,-.036,-side*(.56+.31*i),
+        [.046,.153-.014*i,.033],i===1?s.gem:s.trim,i===1?light:metal);
+    }
+  }else{
+    // Jade sword guard. The six scabbards pass behind this fitting.
+    for(const sign of [-1,1]){
+      arm([0,-.16],[.189*sign,.038],.012,s.trim,metal);
+      arm([0,.165],[.189*sign,.038],.012,s.trim,metal);
+      mount(prism,.16*sign,.051,0,-sign*.81,[.032,.121,.027],s.gem,light);
+    }
+    mount(prism,0,-.091,-.022,0,[.054,.243,.031],s.fill,enamel);
+  }
+  mount(disk,0,0,-.076,PI/8,[.092,.101,.027],s.base,enamel);
+  mount(band,0,0,-.091,0,[.087,.095,.071],s.trim);
+  mount(prism,0,0,-.112,0,[.051,.084,.047],s.gem,light);
+  t.keep(start);
+  for(let i=0;i<8;i++){
+    const a=PI*.25*i;
+    mount(prism,.079*Math.cos(a),.086*Math.sin(a),-.107,a,[.013,.007,.009],i%2?s.ice:s.trim,i%2?bright:metal);
+  }
+}
+
+function bracer(t,s,side){
+  const joint=side>0?'al':'ar',hand=t.J.hand_l.x;
+  const heavy=t.L.top==='armor',raise=heavy?.041:.024;
+  for(let i=0;i<(heavy?3:2);i++){
+    const x=hand-.078-.056*i;
+    t.plate(joint,-1.52,1.52,x+.044,x-.042,raise+.003*i,{
+      top:u=>.017*arc(u),bot:u=>-.029*arc(u),nu:9,nv:4,bulge:.012,
+      col:i?s.fill:s.base,lay:s.tip,pbr:enamel,rim:.0036,rimc:s.trim
+    });
+  }
+  t.ring(joint,hand-.042,.008,raise+.004,{nu:14,nv:2,col:s.gem,pbr:light,lay:-1});
+}
+
 export function cut(m,s) {
   const t=new Tailor(m.a.av,m.L,m.P);
+  const medium=[];
+  t.keep=start=>{for(let i=start;i<t.d.ix.length;i++)medium.push(t.d.ix[i])};
+  badge(t,s);
   yoke(t,s);
   tabard(t,m,s);
   if(m.L.orb==='swords')scabbards(t,s);
@@ -338,9 +444,13 @@ export function cut(m,s) {
     mantle(t,s,side);
     comb(t,s,side);
     greave(t,s,side);
+    bracer(t,s,side);
   }
   // Geometry below uses additional bones after the base outfit and hair.
   t.nb=m.skel.bones.length;
   for(const side of [-1,1])pennant(t,s,side);
-  return {geometry:t.build(),chains:t.chains};
+  const geometry=t.build(),outline=new T.BufferGeometry();
+  for(const [name,buffer] of Object.entries(geometry.attributes))outline.setAttribute(name,buffer);
+  outline.setIndex(medium);
+  return {geometry,outline,chains:t.chains};
 }

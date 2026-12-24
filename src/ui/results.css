@@ -1,0 +1,186 @@
+/* Battle finale and medal shared by the in-world reveal and the match report. */
+.bcFinal,.bcReport {
+  --metal:linear-gradient(#fffbea 16%,#ffecb2 42%,#db9f55 66%,#ffedb7 85%);
+  --award:#ffda94;
+  --lift:cubic-bezier(.16,.74,.22,1);
+  font-variant-numeric:tabular-nums;
+}
+.bcLoss {
+  --metal:linear-gradient(#fff 15%,#dceaff 42%,#95afcb 65%,#e7f2ff 83%);
+  --award:#c9dffa;
+}
+.bcFinal {
+  z-index:7;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse,#27656755 9%,#0315249e 44%,#041220eb 95%);
+  animation:bcFade .46s ease-out both;
+}
+.bcFinal.bcLoss {background:radial-gradient(ellipse,#283b5550 8%,#101f31bc 44%,#080d1aed 88%)}
+.bcSeal {width:min(86vw,130vh,1360px);position:relative;container-type:inline-size;animation:bcStamp .8s var(--lift) both}
+.bcSeal svg {width:100%;display:block}
+.bcSeal h1 {
+  position:absolute;inset:0;display:grid;place-items:center;
+  font:400 16cqw/1 var(--brush);letter-spacing:0;color:transparent;background:var(--metal);
+  background-clip:text;filter:drop-shadow(0 2px 1px #623628) drop-shadow(0 0 8px #031723ce);
+}
+.bcSeal.bcWatch h1 {font-size:10.6cqw}
+.bcSeal .bcPinion {transform-origin:0 0;animation:bcOpen 1s .08s var(--lift) both}
+.bcSeal .bcOrbit {transform-origin:0 0;animation:bcAlign 2.8s var(--lift) both}
+.bcSeal .bcGem {animation:bcShine 2s .6s ease-out both}
+.bcEmbers {position:absolute;inset:0;pointer-events:none}
+.bcToReport {
+  position:absolute;bottom:4%;display:flex;align-items:center;gap:.52em;
+  pointer-events:auto;color:var(--award);font:500 clamp(13px,2.18vh,42px) var(--serif);
+  letter-spacing:.18em;line-height:1.6;padding:.36em 1.2em;animation:bcIn .4s .8s var(--lift) both
+}
+.bcToReport span {font:1.6em/1 Georgia,serif}
+.bcToReport:hover,.bcToReport:focus-visible {color:white;text-shadow:0 0 .55em var(--award)}
+.bcEmbers i {position:absolute;top:80%;width:.37vw;height:.37vw;background:var(--award);box-shadow:0 0 10px var(--award);animation:bcEmber 3.4s var(--rise) ease-out both}
+.bcEmbers i:nth-child(3n) {top:62%;width:.16vw;height:.16vw}
+.bcEmbers i:nth-child(4n) {top:91%;animation-duration:2.9s}
+.bcTally {
+  display:flex;position:relative;align-items:center;justify-content:center;gap:.8em;
+  width:min(80vw,116vh);margin-top:2vh;font:600 clamp(16px,3.5vh,62px) var(--serif);
+  color:#b1e0ff;text-shadow:0 1px 6px #00121c;animation:bcIn .65s .54s var(--lift) both;
+}
+.bcTally:before,.bcTally:after,.bcName small:before,.bcName small:after {content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--award))}
+.bcTally:after,.bcName small:after {transform:scaleX(-1)}
+.bcTally b {font:600 1.76em/1 Georgia,serif}
+.bcTally svg {width:1.2em;color:var(--award)}
+.bcTally svg~* {color:#ffaca2}
+
+/* Hero stage stays unobstructed as the table resizes. */
+#result.bcReport {
+  --stage:32vw;
+  --f:clamp(12px,min(1.04vw,1.82vh),28px);
+  display:grid;grid-template-columns:var(--stage) minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+  pointer-events:auto;gap:0;padding:0;align-items:stretch;overflow:hidden;color:#eef4f6;
+  background:
+    linear-gradient(90deg,transparent calc(var(--stage) - 10vw),#061621f2 var(--stage),#051422fa 78%,#061622fd),
+    linear-gradient(180deg,#03121deb,#08152321 30%,transparent 62%,#03131ed9 87%,#03131e);
+  font:var(--f)/1.4 var(--sans);font-variant-numeric:tabular-nums;
+  animation:bcFade .42s ease-out both;
+}
+.bcTheatre {position:relative}
+.bcTheatre .bcSeal {margin:2vh auto 0;width:min(98%,53vh)}
+.bcPodium {position:absolute;bottom:4.2vh;inset-inline:6%;display:flex;align-items:center;justify-content:space-between;animation:bcIn .65s .16s var(--lift) both}
+.bcArrow {color:var(--award);display:grid;place-items:center;min-width:36px;width:12%;height:max(48px,9vh);background:radial-gradient(#0918235e,transparent 72%)}
+.bcArrow svg {width:2.1em}
+.bcName {display:grid;justify-items:center;gap:.4vh;text-shadow:0 1px 6px #03101c}
+.bcName small {display:flex;align-items:center;gap:.66em;color:var(--award);font:600 1.1em var(--serif);letter-spacing:.18em;width:14vw}
+.bcName b {font:400 min(6.7vh,4.25vw)/1.12 var(--brush);color:transparent;background:var(--metal);background-clip:text;text-shadow:none;filter:drop-shadow(0 2px 3px #001)}
+.bcName span {white-space:nowrap;letter-spacing:.03em}
+.bcName i {display:inline-block;vertical-align:middle;width:.37em;aspect-ratio:1;margin:0 .85em;transform:rotate(45deg);background:var(--award)}
+.bcBoard {
+  display:grid;grid-template-rows:13vh 6.4vh minmax(0,1fr) 11.6vh;padding:2vh max(2vw,env(safe-area-inset-right)) 1vh 1.4vw;
+  animation:bcIn .57s .12s var(--lift) both;min-width:0;
+}
+.bcBoard>* {min-width:0}
+.bcScore {display:grid;align-items:center;grid-template-columns:1fr auto 1fr;text-align:center}
+.bcReport .side0 {--team:#83d6ff;--tint:68,163,223}
+.bcReport .side1 {--team:#ffa695;--tint:223,102,88}
+.bcSquad {
+  height:100%;color:var(--team);position:relative;display:flex;align-items:center;justify-content:flex-end;gap:2.2vw;
+  background:linear-gradient(110deg,transparent 4%,rgba(var(--tint),.16) 78%,transparent 97%);
+}
+.bcSquad.side1 {flex-direction:row-reverse;background:linear-gradient(-110deg,transparent 4%,rgba(var(--tint),.16) 78%,transparent 97%)}
+.bcSquad span {font:600 1.54em var(--serif);letter-spacing:.14em}
+.bcSquad small {display:block;color:#b4c4cd;letter-spacing:0;font:400 .63em/1.7 var(--sans)}
+.bcSquad strong {font:500 min(5.1vw,8.3vh)/1 Georgia,serif;min-width:1.24em;text-shadow:0 0 28px rgba(var(--tint),.5)}
+.bcSquad svg {width:1.9em;order:-1;color:#ffda96;fill:#ffc55a30}
+.bcClock {display:grid;justify-items:center;gap:.5vh;padding:0 2.5vw;color:#c5d3db}
+.bcClock b {font:500 1.27em var(--serif);color:#ffedc6;letter-spacing:.08em}
+.bcClock time {letter-spacing:.12em}
+.bcNav {display:flex;justify-content:space-around;border-block:1px solid #d5b88135}
+.bcNav button,.bcActions button {position:relative;display:flex;align-items:center;justify-content:center;gap:.6em;font:500 1.18em var(--serif);white-space:nowrap;color:#bdcbd4;transition:color .18s,filter .18s}
+.bcNav button {flex:1}
+.bcNav button:hover,.bcArrow:hover,.bcActions button:hover {filter:brightness(1.25)}
+.bcNav svg,.bcActions svg,.bcKillLog svg {width:1.18em}
+.bcNav [aria-selected=true] {color:#ffdb98;background:linear-gradient(transparent,#f0ba5d18)}
+.bcNav [aria-selected=true]:before {content:"";position:absolute;inset:auto 0 -1px;height:2px;background:linear-gradient(90deg,transparent,#ffc86a 48%,#ffedbb 52%,transparent)}
+.bcNav [aria-selected=true]:after {content:"";position:absolute;bottom:0;width:.42em;aspect-ratio:1;transform:translateY(50%) rotate(45deg);background:#ffebb8;box-shadow:0 0 8px #f4bd68}
+
+/* Scroll only the data region on short viewports, leaving the actions fixed. */
+.bcStats {overflow:auto;scrollbar-width:thin;scrollbar-color:#64829180 transparent;overscroll-behavior:contain}
+#result.bcReport table {font-size:var(--f);white-space:nowrap}
+#result.bcReport th {position:sticky;top:0;z-index:1;height:max(26px,4.4vh);padding:.2em .38em;color:#a9bcc9;background:#091b2b;font-size:.9em}
+#result.bcReport td {padding:1px .4em;line-height:1.3;border-top:1px solid #d2f0ff0d}
+.bcRoster {height:100%}
+.bcRoster tr[data-unit] {cursor:pointer;background:linear-gradient(90deg,rgba(var(--tint),.18),rgba(var(--tint),.035))}
+.bcRoster tr[data-unit]:hover {background-color:rgba(var(--tint),.13)}
+.bcRoster tr.isHero {background-color:rgba(var(--tint),.18);box-shadow:inset 3px 0 var(--team)}
+.bcRoster .mine .bcPick span {color:#ffdb8b}
+.bcRoster tbody+tbody tr:first-child {border-top:3px solid #050f17}
+.bcPick {width:100%;display:flex;align-items:center;text-align:left;gap:.64em;padding-left:.32em}
+.bcPick img {
+  width:min(4.74vh,3.1vw);min-width:22px;aspect-ratio:1;object-fit:cover;border-radius:50%;
+  background:radial-gradient(ellipse at bottom,rgba(var(--tint),.38),#182333);box-shadow:0 0 0 1px rgba(var(--tint),.75)
+}
+.bcPick span {font-weight:600}
+.bcPick small {display:block;color:#a8beca;font-size:.8em;font-weight:400;margin-top:.1em}
+.bcPick em {font:400 .83em var(--sans);color:#fed883;padding-left:.58em}
+.bcPick b {font:italic 700 .94em Georgia,serif;margin-left:auto;padding:.08em .45em;color:#36200b;background:linear-gradient(#fff3b9,#f4b855);clip-path:polygon(10% 0,100% 0,90% 100%,0 100%)}
+.bcPick b.bcSilver {color:#213757;background:linear-gradient(#f0fbff,#a1bad4)}
+.bcRating {font-size:1.18em;color:#f9da9c}
+.bcGear {display:flex;gap:.22vw;justify-content:center}
+.bcGear i {width:1.76vw;min-width:14px;aspect-ratio:1;background:#030f1a center/cover;border:1px solid #d0dfea22;border-radius:16%}
+.bcMeter {display:block;margin:.26em auto 0;height:max(2px,.28vh);background:#96b5c33b}
+.bcMeter b {display:block;height:100%;transform-origin:left;animation:bcOpen .58s var(--lift) both}
+.bcUnit {color:var(--team)}
+#result.bcReport .bcKillLog td {height:max(30px,5.5vh)}
+.bcKillLog svg {display:block;margin:auto;color:#d6b985}
+.bcEmpty,.bcGraph {height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1em;color:#aec1ce}
+.bcGraph {min-height:195px;animation:bcIn .32s var(--lift) both}
+.bcGraph h3 {font-size:1.5em;color:#f3dfb7}
+.bcGraph span {margin-right:1.4em}
+.bcGraph svg {width:100%;max-height:72%;fill:#acbfca;font-size:16px}
+.bcEmpty svg {width:3em}
+.bcLine {stroke-dasharray:1;animation:bcDraw .94s var(--lift) both}
+.bcActions {display:flex;gap:1.15vw;align-items:center;justify-content:flex-end;border-top:1px solid #d5b88135;animation:bcIn .6s .27s var(--lift) both}
+.bcActions button {height:max(32px,6.4vh);padding-inline:1.9vw;letter-spacing:.07em}
+.bcActions .bcBack {margin-right:auto;padding-left:.5vw}
+.bcActions .bcReplay {border:1px solid #daa96475;color:#ffe5ae;background:linear-gradient(110deg,#d4ad6812,#d4ad6805)}
+.bcActions .bcPrimary {
+  padding-inline:2.8vw;clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);color:#34200c;font-weight:700;
+  background:linear-gradient(160deg,#ffefb7,#dfa75d 84%,#ffe3a7);box-shadow:inset 0 0 0 1px #fedba4
+}
+@media(max-width:1160px) {
+  #result.bcReport {--stage:29vw;--f:clamp(11px,1.16vw,13px)}
+  .bcPick {gap:.4em}
+  .bcPick img {width:min(4vh,2.7vw)}
+  #result.bcReport th,#result.bcReport td {padding-inline:.28em}
+}
+@media(max-height:570px),(max-width:870px) {
+  #result.bcReport {--stage:27vw;--f:11px}
+  .bcBoard {grid-template-rows:14vh max(30px,8.5vh) minmax(0,1fr) max(44px,12vh);padding-block:.6vh 0;padding-left:.75vw}
+  .bcPick small {display:none}
+  .bcPick {gap:.32em;padding-left:0}
+  .bcPick b {font-size:9px}
+  .bcPick img {width:20px;min-width:20px}
+  .bcSquad small {font-size:10px;line-height:1.25}
+  .bcPodium {inset-inline:0;bottom:2.7vh}
+  .bcName small {font-size:11px}
+  .bcNav button,.bcActions button {font-size:12px}
+  .bcClock {padding-inline:1.9vw;gap:0}
+  .bcClock b {font-size:13px}
+  .bcGear i {min-width:12px}
+  #result.bcReport th,#result.bcReport td {padding-inline:.22em}
+  #result.bcReport th {height:22px}
+}
+@media(max-width:740px) {
+  .bcNav svg,.bcSquad svg {display:none}
+  .bcArrow {min-width:21px}
+  .bcPodium {justify-content:center}
+  .bcGear i {min-width:10px}
+}
+@keyframes bcFade {from{opacity:0}}
+@keyframes bcIn {from{opacity:0;transform:translateY(2vh)}}
+@keyframes bcStamp {from{opacity:0;transform:scale(1.27)}55%{opacity:1;transform:scale(.97)}}
+@keyframes bcOpen {from{opacity:0;transform:scaleX(.24)}}
+@keyframes bcAlign {from{opacity:0;transform:rotate(-80deg)}}
+@keyframes bcShine {18%{filter:brightness(1.75) drop-shadow(0 0 7px #aef7fb)}}
+@keyframes bcEmber {from{opacity:0}16%{opacity:1}to{opacity:0;transform:translate(var(--lean),-67vh) rotate(260deg) scale(.1)}}
+@keyframes bcDraw {from{stroke-dashoffset:1}}
+.bcCalm,.bcCalm * {animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce) {
+  .bcFinal,.bcFinal *,.bcReport,.bcReport * {animation:none!important;transition:none!important}
+}

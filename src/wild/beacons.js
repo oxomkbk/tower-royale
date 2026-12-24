@@ -5,6 +5,7 @@ import {findPath} from '../sim/nav.js';
 import {goal} from './trials.js';
 import {dist} from './arena.js';
 import {P} from '../render/vfx.js';
+import {occlude} from '../render/occlude.js';
 
 function lantern(){
   const group=new T.Group(),inlay=[],wood=[],lit=[];
@@ -33,7 +34,9 @@ function lantern(){
       [wood,new T.MeshStandardMaterial({color:0x982627,roughness:.46})],
       [lit,new T.MeshBasicMaterial({color:new T.Color(3.7,1.27,.22)})]]){
     const flat=geo.map(g=>g.index?g.toNonIndexed():g);
-    const item=new T.Mesh(mergeGeometries(flat),mat);item.castShadow=true;group.add(item);
+    // Keep the drop prominent, but let a blade pass visibly behind it.
+    const item=new T.Mesh(mergeGeometries(flat),occlude(mat,'supply',.065));
+    item.castShadow=true;group.add(item);
     flat.forEach((g,i)=>{if(g!==geo[i])g.dispose()});
     geo.forEach(g=>g.dispose());
   }
@@ -52,6 +55,9 @@ export class Beacons {
     if(this.chest)this.root.add(this.chest);
     const lights=this.lights=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffffff}),42);
     lights.frustumCulled=false;lights.count=0;lights.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    // The first falling supply uses vertex colours even before the first pickup.
+    // Allocate the attribute now so warm-up links the correct instancing variant.
+    lights.setColorAt(0,new T.Color());
     this.root.add(lights);
     this.matrix=new T.Matrix4();this.color=new T.Color();
     this.path=null;this.repath=0;this.t=0;this.step=0;

@@ -1,0 +1,632 @@
+{
+  "sources": {
+    "473557": {
+      "title": "Freesound - Sword Fight.wav by clgood",
+      "url": "https://freesound.org/people/clgood/sounds/473557/",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "397168": {
+      "title": "Freesound - Sword hits - no reverb by ihitokage",
+      "url": "https://freesound.org/people/ihitokage/sounds/397168/",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "815764": {
+      "title": "Freesound - Fight sword (scraping) by xkeril",
+      "url": "https://freesound.org/people/xkeril/sounds/815764/",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "342390": {
+      "title": "Freesound - Sword Clash 3 by Christopherderp",
+      "url": "https://freesound.org/people/Christopherderp/sounds/342390/",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "364531": {
+      "title": "Freesound - Swords Clash - High Quality #3 by Christopherderp",
+      "url": "https://freesound.org/people/Christopherderp/sounds/364531/",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "361482": {
+      "title": "Freesound - Single Sword Clash.MP3 by FunWithSound",
+      "url": "https://freesound.org/people/FunWithSound/sounds/361482/",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "422508": {
+      "title": "Freesound - Swinging staff whoosh (strong) 03.wav by Nightflame",
+      "url": "https://freesound.org/people/Nightflame/sounds/422508/",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "870604": {
+      "title": "Freesound - Wild Cloth Movement for Foley by CHallSmith",
+      "url": "https://freesound.org/people/CHallSmith/sounds/870604/",
+      "license": "http://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "frame0": {
+      "title": "VSCO 1 Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_f_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_f_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "frame1": {
+      "title": "VSCO 1 Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "frame2": {
+      "title": "VSCO 1 Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_2.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/other/ethnic/giant/mallet/EthnicLargeMallet_hit_ff_2.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "bassdrum0": {
+      "title": "VSCO 1 Percussion/drums/bass/bdrum_f_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/bass/bdrum_f_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "bassdrum1": {
+      "title": "VSCO 1 Percussion/drums/bass/bdrum_ff_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/bass/bdrum_ff_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "bassdrum2": {
+      "title": "VSCO 1 Percussion/drums/bass/bdrum_fff_2.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/bass/bdrum_fff_2.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "march0": {
+      "title": "VSCO 1 Percussion/drums/snare/drum3_marching/snare3_f_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/snare/drum3_marching/snare3_f_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "march1": {
+      "title": "VSCO 1 Percussion/drums/snare/drum3_marching/snare3_f_2.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/snare/drum3_marching/snare3_f_2.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "march2": {
+      "title": "VSCO 1 Percussion/drums/snare/drum3_marching/snare3_mp_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/snare/drum3_marching/snare3_mp_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "cymbal0": {
+      "title": "VSCO 1 Percussion/varMetal/Cymbals/susp/susp_hit_softmall_ff.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varMetal/Cymbals/susp/susp_hit_softmall_ff.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "clash1": {
+      "title": "VSCO 1 Percussion/varMetal/Cymbals/clash/crash_hit_mp_loose.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varMetal/Cymbals/clash/crash_hit_mp_loose.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "gong0": {
+      "title": "VSCO 1 Percussion/varMetal/Gong/gong_hit_f.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varMetal/Gong/gong_hit_f.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "spic36": {
+      "title": "Strings/Cello Section/spic/spic_C1_v2_RR1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Cello%20Section/spic/spic_C1_v2_RR1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "spic47": {
+      "title": "Strings/Cello Section/spic/spic_B1_v2_RR1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Cello%20Section/spic/spic_B1_v2_RR1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "concert50": {
+      "title": "Strings/Harp/KSHarp_D2_mf.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Harp/KSHarp_D2_mf.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "concert57": {
+      "title": "Strings/Harp/KSHarp_A2_mf.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Harp/KSHarp_A2_mf.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "concert71": {
+      "title": "Strings/Harp/KSHarp_B3_mf.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/Strings/Harp/KSHarp_B3_mf.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "wood_click_ff_2": {
+      "title": "VSCO 1 Percussion/varWood/wood_click_ff_2.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/wood_click_ff_2.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "wood_click_f": {
+      "title": "VSCO 1 Percussion/varWood/wood_click_f.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/wood_click_f.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "wood_click_f2": {
+      "title": "VSCO 1 Percussion/varWood/wood_click_f2.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/wood_click_f2.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "slapstick_quiet1": {
+      "title": "VSCO 1 Percussion/varWood/slapstick_quiet1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/slapstick_quiet1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "slitdrum0_ff_1": {
+      "title": "VSCO 1 Percussion/varWood/log_drum/slitdrum0_ff_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/log_drum/slitdrum0_ff_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "slitdrum1_ff_4": {
+      "title": "VSCO 1 Percussion/varWood/log_drum/slitdrum1_ff_4.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/log_drum/slitdrum1_ff_4.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "slitdrum2_ff_4": {
+      "title": "VSCO 1 Percussion/varWood/log_drum/slitdrum2_ff_4.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/log_drum/slitdrum2_ff_4.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "EthnicLargeHand_hit_f_4": {
+      "title": "VSCO 1 Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_f_4.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_f_4.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "EthnicLargeHand_hit_ff_1": {
+      "title": "VSCO 1 Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_ff_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_ff_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "EthnicLargeHand_hit_ff_2": {
+      "title": "VSCO 1 Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_ff_2.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/other/ethnic/giant/hand/EthnicLargeHand_hit_ff_2.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "ethnicLow_hit_f_1": {
+      "title": "VSCO 1 Percussion/drums/other/ethnic/congo/muted/ethnicLow_hit_f_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/other/ethnic/congo/muted/ethnicLow_hit_f_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "ethnicHigh_hit_f_1": {
+      "title": "VSCO 1 Percussion/drums/other/ethnic/congo/muted/ethnicHigh_hit_f_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/drums/other/ethnic/congo/muted/ethnicHigh_hit_f_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "tambourine_up": {
+      "title": "VSCO 1 Percussion/varWood/tambourine_up.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/tambourine_up.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "agogoBell3_f_1": {
+      "title": "VSCO 1 Percussion/varMetal/various/agogoBell3_f_1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varMetal/various/agogoBell3_f_1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "agogoBell3_ff_2": {
+      "title": "VSCO 1 Percussion/varMetal/various/agogoBell3_ff_2.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varMetal/various/agogoBell3_ff_2.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "claves_pp1": {
+      "title": "VSCO 1 Percussion/varWood/claves_pp1.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/claves_pp1.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    },
+    "claves_ff": {
+      "title": "VSCO 1 Percussion/varWood/claves_ff.wav",
+      "url": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/440300901dfe9275fd84e0b7763af1f8443ae62e/VSCO%201%20Percussion/varWood/claves_ff.wav",
+      "license": "https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE"
+    }
+  },
+  "takes": {
+    "iron": [
+      [
+        0,
+        19845,
+        "473557",
+        0.65507
+      ],
+      [
+        19845,
+        19845,
+        "473557",
+        2.01799
+      ],
+      [
+        39690,
+        19845,
+        "473557",
+        5.44994
+      ],
+      [
+        59535,
+        19845,
+        "473557",
+        7.54999
+      ],
+      [
+        79380,
+        19845,
+        "473557",
+        21.14042
+      ],
+      [
+        99225,
+        19845,
+        "473557",
+        26.76151
+      ]
+    ],
+    "nick": [
+      [
+        119070,
+        13671,
+        "397168",
+        0.68709
+      ],
+      [
+        132741,
+        13671,
+        "397168",
+        1.93235
+      ],
+      [
+        146412,
+        13671,
+        "397168",
+        3.11491
+      ],
+      [
+        160083,
+        13671,
+        "397168",
+        4.25584
+      ],
+      [
+        173754,
+        13671,
+        "397168",
+        6.40958
+      ],
+      [
+        187425,
+        13671,
+        "397168",
+        7.56557
+      ]
+    ],
+    "scrape": [
+      [
+        201096,
+        14068,
+        "815764",
+        0.09976
+      ],
+      [
+        215164,
+        14068,
+        "815764",
+        0.815
+      ],
+      [
+        229232,
+        14068,
+        "815764",
+        2.76688
+      ],
+      [
+        243300,
+        14068,
+        "815764",
+        4.76246
+      ],
+      [
+        257368,
+        14068,
+        "815764",
+        6.42146
+      ]
+    ],
+    "steel": [
+      [
+        271436,
+        52038,
+        "342390",
+        1.33913
+      ],
+      [
+        323474,
+        52038,
+        "364531",
+        0.02288
+      ],
+      [
+        375512,
+        52038,
+        "361482",
+        1.7687
+      ]
+    ],
+    "air": [
+      [
+        427550,
+        12789,
+        "422508",
+        0.0
+      ]
+    ],
+    "coat": [
+      [
+        440339,
+        19492,
+        "870604",
+        0.73199
+      ],
+      [
+        459831,
+        19492,
+        "870604",
+        1.91199
+      ],
+      [
+        479323,
+        19492,
+        "870604",
+        10.28201
+      ],
+      [
+        498815,
+        19492,
+        "870604",
+        22.32199
+      ],
+      [
+        518307,
+        19492,
+        "870604",
+        25.38199
+      ],
+      [
+        537799,
+        19492,
+        "870604",
+        27.99199
+      ],
+      [
+        557291,
+        19492,
+        "870604",
+        49.66199
+      ],
+      [
+        576783,
+        19492,
+        "870604",
+        53.31199
+      ]
+    ],
+    "frame": [
+      [
+        596275,
+        21609,
+        "frame0",
+        0.01118
+      ],
+      [
+        617884,
+        21609,
+        "frame1",
+        0.02159
+      ],
+      [
+        639493,
+        21609,
+        "frame2",
+        0.01916
+      ]
+    ],
+    "bassdrum": [
+      [
+        661102,
+        49833,
+        "bassdrum0",
+        0.00531
+      ],
+      [
+        710935,
+        49833,
+        "bassdrum1",
+        0.08587
+      ],
+      [
+        760768,
+        49833,
+        "bassdrum2",
+        0.08771
+      ]
+    ],
+    "march": [
+      [
+        810601,
+        21609,
+        "march0",
+        0.03755
+      ],
+      [
+        832210,
+        21609,
+        "march1",
+        0.02764
+      ],
+      [
+        853819,
+        17975,
+        "march2",
+        0.01918
+      ]
+    ],
+    "cymbal": [
+      [
+        871794,
+        52920,
+        "cymbal0",
+        0.11871
+      ]
+    ],
+    "clash": [
+      [
+        924714,
+        52920,
+        "clash1",
+        0.08263
+      ]
+    ],
+    "gong": [
+      [
+        977634,
+        52920,
+        "gong0",
+        0.06043
+      ]
+    ],
+    "spic": [
+      [
+        1030554,
+        52920,
+        "spic36",
+        0.02184
+      ],
+      [
+        1083474,
+        52920,
+        "spic47",
+        0.01322
+      ]
+    ],
+    "concert": [
+      [
+        1136394,
+        52920,
+        "concert50",
+        0.04485
+      ],
+      [
+        1189314,
+        52920,
+        "concert57",
+        0.03844
+      ],
+      [
+        1242234,
+        52920,
+        "concert71",
+        0.03463
+      ]
+    ],
+    "wood": [
+      [
+        1295154,
+        19360,
+        "wood_click_ff_2",
+        0.01975
+      ],
+      [
+        1314514,
+        19360,
+        "wood_click_f",
+        0.00544
+      ],
+      [
+        1333874,
+        19360,
+        "wood_click_f2",
+        0.01676
+      ],
+      [
+        1353234,
+        8687,
+        "slapstick_quiet1",
+        0.0107
+      ]
+    ],
+    "log": [
+      [
+        1361921,
+        15943,
+        "slitdrum0_ff_1",
+        0.02268
+      ],
+      [
+        1377864,
+        16325,
+        "slitdrum1_ff_4",
+        0.03478
+      ],
+      [
+        1394189,
+        14260,
+        "slitdrum2_ff_4",
+        0.00893
+      ]
+    ],
+    "skin": [
+      [
+        1408449,
+        19360,
+        "EthnicLargeHand_hit_f_4",
+        0.01422
+      ],
+      [
+        1427809,
+        19360,
+        "EthnicLargeHand_hit_ff_1",
+        0.02224
+      ],
+      [
+        1447169,
+        19360,
+        "EthnicLargeHand_hit_ff_2",
+        0.02619
+      ],
+      [
+        1466529,
+        19360,
+        "ethnicLow_hit_f_1",
+        0.01478
+      ],
+      [
+        1485889,
+        19360,
+        "ethnicHigh_hit_f_1",
+        0.02082
+      ]
+    ],
+    "links": [
+      [
+        1505249,
+        6519,
+        "tambourine_up",
+        0.02871
+      ],
+      [
+        1511768,
+        19360,
+        "agogoBell3_f_1",
+        0.0139
+      ],
+      [
+        1531128,
+        19360,
+        "agogoBell3_ff_2",
+        0.02989
+      ]
+    ],
+    "clack": [
+      [
+        1550488,
+        6187,
+        "claves_pp1",
+        0.00508
+      ],
+      [
+        1556675,
+        19360,
+        "claves_ff",
+        0.00408
+      ]
+    ]
+  }
+}

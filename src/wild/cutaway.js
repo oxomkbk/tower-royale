@@ -31,10 +31,13 @@ export function rockCutaways(group,shoulder){
   const cache=new Map(),previous=new Map();
   for(const mesh of group?.children||[]){
     const original=mesh.material;
-    if(!mesh.isInstancedMesh||original?.customProgramCacheKey?.()!=='rock')continue;
+    // The moss ledges on the river bank share neither material nor normal
+    // map packing with the scanned boulders. Preserve both shader variants.
+    const shale=mesh.geometry?.userData?.shale;
+    if(!mesh.isInstancedMesh||!shale&&original?.customProgramCacheKey?.()!=='rock')continue;
     if(!cache.has(original)){
       const local=original.clone();
-      local.customProgramCacheKey=()=>'wild-rock';
+      local.customProgramCacheKey=()=>shale?'wild-shale':'wild-rock';
       local.onBeforeCompile=(shader,renderer)=>{
         original.onBeforeCompile(shader,renderer);
         cutaway(shader,shoulder);

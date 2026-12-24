@@ -1,4 +1,6 @@
 import { Resonance } from './resonance.js';
+import { CanyonWakes } from './canyon-wakes.js';
+import {prepareFracture} from './fracture.js';
 /** Skill effects: GPU-evaluated particles, ground shaders, slash arcs, energy meshes, projectile and area visuals. Everything is pooled. */
 import * as T from 'three';
 import { Confluence } from './confluence.js';
@@ -117,6 +119,7 @@ export class Vfx {
   constructor(scene) {
     this.chorus = new Confluence(scene);
     this.resonance = new Resonance(scene);
+    this.wakes = new CanyonWakes(scene);
     this.s = scene; const map = atlas(); this.add = new Particles(scene, map, true, 6400); this.norm = new Particles(scene, map, false, 1800); this.live = []; this.pool = {}; this.projs = new Map(); this.areas = new Map(); this.q = 1; this.lights = [0, 1, 2].map(() => { const l = new T.PointLight(0xffffff, 0, 16, 1.6); l.position.y = -50; scene.add(l); return { l, t: 0, d: 1, i: 0 }; }); this.li = 0; this.time = 0; this.flash = true; this.sc = scene; this.rib = []; this.ribF = []; this.ghosts = new Ghosts(scene);
     const b = GEO.blade; this.G = { disc: new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), arc: arcGeo(3.0, 0.45, 1), arc2: arcGeo(6.2, 0.55, 1), sph: new T.SphereGeometry(1, 28, 18), cyl: new T.CylinderGeometry(1, 1, 1, 28, 1, true).translate(0, 0.5, 0), cone: new T.CylinderGeometry(1, 0.35, 1, 28, 1, true).translate(0, 0.5, 0), spike: new T.ConeGeometry(0.5, 2, 5).translate(0, 1, 0).toNonIndexed(), knife: b([[0, -0.5], [0.12, -0.1], [0.05, 0.1, 0, 0.7], [-0.05, 0.1, -0.12, -0.1], [0, -0.5]], 0.03, 0.02).rotateX(Math.PI / 2), arrow: mergeGeometries([GEO.cyl(0.025, 0.025, 1, 6), GEO.cone(0.09, 0.28, 6).translate(0, 0.6, 0), GEO.box(0.2, 0.22, 0.01).translate(0, -0.42, 0), GEO.box(0.01, 0.22, 0.2).translate(0, -0.42, 0)].map((g) => g.toNonIndexed())).rotateX(Math.PI / 2), sword: mergeGeometries([b([[-0.07, 0], [0.07, 0], [0.05, 1.1], [0, 1.3], [-0.05, 1.1]], 0.03, 0.03), GEO.box(0.36, 0.07, 0.08), GEO.cyl(0.035, 0.035, 0.3, 6).translate(0, -0.18, 0)].map((g) => { g = g.toNonIndexed(); return g; })).rotateX(Math.PI / 2), star: (() => { const s = new T.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU, r = i % 2 ? 0.2 : 0.5; i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(r, 0); } return new T.ExtrudeGeometry(s, { depth: 0.1, bevelSize: 0.04, bevelThickness: 0.06, bevelSegments: 1 }); })(), rock: (() => { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.8 + 0.3 * Math.sin(p.getX(i) * 5 + p.getY(i) * 7 + p.getZ(i) * 3); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } g.computeVertexNormals(); return g; })(), strip: strip(1), helix: helixGeo(), lotus: lotusGeo(), peak: peakGeo(), plane: new T.PlaneGeometry(2, 2) };
     for (const [k, n] of [['dragon', 'dragon'], ['phoenix', 'bird']]) { const c = creature(n), g = c.parts[0].geo.clone(); for (const a of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(a)) g.deleteAttribute(a); if (k === 'dragon') g.translate(0, 0, -14); else g.translate(0, -1.3, 0); this.G[k] = g; }
@@ -124,9 +127,13 @@ export class Vfx {
   }
   /** One permanent material per effect shader. Short-lived skill materials share these programs, so a cast never compiles one mid-fight. */
   prewarm(render) {
+    prepareFracture(this);
     if (!this.keep) { const g = (this.keep = new T.Group()), q = this.G.disc, put = (m) => { const o = new T.Mesh(q, m); o.frustumCulled = false; o.scale.setScalar(1e-4); g.add(o); return o; }; for (const k in FR) put(energyMat(FR[k])); put(discMat()); for (const k in this.M) { const o = put(this.M[k]); o.castShadow = o.receiveShadow = true; } const r = new Ribbon(this.sc, shared.time); r.m.visible = false; this.ribF.push(r); this.ribKeep = r.m; this.s.add(g); }
     this.keep.visible = this.ribKeep.visible = this.resonance.mesh.visible = this.chorus.mesh.visible = true;
+    this.wakes.mesh.visible=true;
+    this.wakes.geom.instanceCount=1;
     render();
+    this.wakes.clear();
     this.keep.visible = this.ribKeep.visible = this.resonance.mesh.visible = this.chorus.mesh.visible = false;
   }
   colors(u) { if (!u?.hero) return u?.team === 1 ? ['#ff7a3a', '#ffe0a0', '#ff5a28'] : u?.team === 0 ? ['#3ac8ff', '#d8fbff', '#2aa0ff'] : ['#a070ff', '#e8d8ff', '#8050ff']; const k = u.hero.id + (u.skin || 0); return ((this.cc ??= {})[k] ??= (() => { const p = palette(u.hero.id, u.skin || 0), g = new T.Color(p.glow), w = '#' + g.clone().lerp(new T.Color('#fff'), 0.65).getHexString(); return [p.glow, w, p.trim]; })()); }
@@ -194,14 +201,45 @@ export class Vfx {
       e.trailColor=v==='dragon'?'#ffb52e':v==='arrow'||v==='sunbolt'||v==='sunarrow'?'#ffc04a':c;
       e.trailTip=c2;
     }
+    // Defer the emitter position until the mixer has sampled the release.
+    const actor=u.kind==='hero'&&this.heroes?.get(u.id);
+    if(actor){
+      actor.duel.projectile(p,this.simTime);
+      if(actor.vis&&!p.returnTo&&Math.hypot(p.x-u.x,p.z-u.z)<2.5)e.launch=actor;
+    }
     return e;
+  }
+  launchProjectile(e){
+    const h=e.launch,p=e.p,u=h.u,pos=e.g.position;
+    e.launch=null;
+    if(!h.vis||!h.m.group.visible||!u.alive)return;
+    const dir=p.target?Math.atan2(p.target.x-u.x,p.target.z-u.z):Math.atan2(p.dx,p.dz);
+    let x=u.x,y=e.y0,z=u.z;
+    if(!u.hero.melee){
+      // The rig's bow and spell hand are on the left. Bolts and knives
+      // emerge from the weapon hand. Matrix worlds are fresh after cloth.
+      const hand=u.hero.id==='leisun'?'hand_r':'hand_l';
+      const t=h.m.b[hand].matrixWorld.elements;
+      if(Math.hypot(t[12]-x,t[14]-z)<2.2){
+        x=t[12];y=t[13];z=t[14];
+        e.offX=x-pos.x;e.offY=y-pos.y;e.offZ=z-pos.z;
+        e.lift=.093;
+      }
+    }
+    this.wakes.release(this,u,y,dir,p.target?1.62:2.19,x,z);
   }
   projUpdate(dt, alpha, visible) {
     for (const [id, e] of this.projs) { const p = e.p; if (!p.alive) { e.g.removeFromParent(); this.projs.delete(id); continue; }
       const x = p.px + (p.x - p.px) * alpha, z = p.pz + (p.z - p.pz) * alpha; let y; if (p.target) { const d = Math.hypot(p.target.x - x, p.target.z - z), k = Math.max(0, Math.min(1, 1 - d / Math.max(0.5, e.total))), ty = unitY(p.target.x, p.target.z) + (p.target.kind === 'tower' ? 3 : p.target.kind === 'minion' ? 0.8 : 1.25); y = e.y0 + (ty - e.y0) * k + Math.sin(k * Math.PI) * (p.vis === 'cannon' ? 1.6 : 0.3); } else y = unitY(x, z) + e.y; const vx = x - e.lx, vz = z - e.lz; e.g.position.set(x, y, z); const see = visible(p); e.g.visible = see; if (p.target && (vx || vz)) e.g.rotation.y = Math.atan2(vx, vz); else if (p.dx || p.dz) e.g.rotation.y = Math.atan2(p.dx, p.dz); if (e.spin) e.g.children[0].rotation.z += e.spin * dt; if (p.vis === 'bigsword' || p.vis === 'ultsword') e.g.rotation.z = Math.sin(this.time * 10) * 0.2;
       // Never draw a line from the origin on spawn or across hidden terrain.
-      if(!see)e.tracking=false;
+      if(!see){e.tracking=false;e.launch=null;e.lift=0;}
       if (see) {
+        if(e.launch)this.launchProjectile(e);
+        if(e.lift>0){
+          const blend=(e.lift/.093)**2, pos=e.g.position;
+          pos.x+=e.offX*blend;pos.y+=e.offY*blend;pos.z+=e.offZ*blend;
+          e.lift-=dt;
+        }
         if(e.trailWidth && !e.tracking && this.rib.length<46){
           e.tracking=true;
           this.ribbon(()=>p.alive && this.projs.get(id)===e && e.g.visible ? e.g.position : null,
@@ -209,9 +247,30 @@ export class Vfx {
         }
         const t = e.tail; e.acc += dt * 60 * this.q; while (e.acc > 1) { e.acc -= 1; const k = Math.random(); this.burst(e.lx + vx * k, y, e.lz + vz * k, { n: t.n, c: t.c, c2: t.c2 || t.c, type: t.type, s: t.s, s1: t.s * 0.2, life: t.life, r: t.w || 0.05, h: t.w ? t.w * 0.4 : 0, sp: t.w ? 1.5 : 0.3, g: t.g || 0, vy: t.vy || 0, alpha: t.alpha, a: 0.75, k: t.alpha ? 0.7 : 1.7, vx: -vx * 3, vz: -vz * 3 }); } } e.lx = x; e.lz = z; }
   }
-  hit(ev, p) { const v = ev.vis, y = groundY(ev.x, ev.z) + 1.1, [c, c2] = this.colors(p?.src); if(p?.src?.kind==='hero') this.flourish(0,ev.x,y,ev.z,v==='arrow'?1.12:1.68,.33,c,p.src.team,.83);
-    if (['dragon', 'phoenix', 'waterdragon', 'sunarrow', 'crescent', 'bigsword', 'ultsword', 'thunderlance'].includes(v)) { const col = v === 'dragon' ? '#ffc14a' : v === 'waterdragon' ? '#6fe8ff' : c; this.flourish(1,ev.x,y-.65,ev.z,2.58,.61,col,p?.src?.team); comets(this,ev.x,y,ev.z,2.82,1.85,col,.62);
-    this.burst(ev.x, y, ev.z, { n: 16, c: col, c2, type: v === 'waterdragon' ? P.drop : P.spark, s: 0.5, sp: 10, life: 0.45, g: -8 }); this.one(ev.x, y, ev.z, { c: col, s: 2.6, s1: 0.5, life: 0.2, k: 1.6 }); this.ring(ev.x, ev.z, 2, col, c2, { dur: 0.35 }); } else { this.burst(ev.x, y, ev.z, { n: v === 'minionbolt' ? 3 : 7, c, c2, type: P.spark, s: 0.32, sp: 6, life: 0.3, g: -6 }); this.one(ev.x, y, ev.z, { c, s: v === 'minionbolt' ? 0.7 : 1.4, s1: 0.2, life: 0.16, k: 1.3 }); } }
+  hit(ev,p){
+    const {x,z,vis}=ev,y=unitY(x,z)+1.1,[c,c2]=this.colors(p?.src);
+    if(!ev.hit||p?.tx!=null){
+      // Maximum range, a return flight or a dead target: let the tail
+      // evaporate without an impact ring, bright core or debris.
+      this.burst(x,y,z,{n:3,c,c2,type:P.glow,s:.17,sp:1.3,life:.18,a:.34});
+      return;
+    }
+    const special=/^(dragon|phoenix|waterdragon|sunarrow|crescent|bigsword|ultsword|thunderlance)$/.test(vis);
+    const full=p?.src?.kind==='hero'&&this.wakes.impact(this,p.src,x,y,z,
+      Math.atan2(p.dx,p.dz),p.target?(p.crit?2.04:1.43):2.41);
+    const col=vis==='dragon'?'#ffc14a':vis==='waterdragon'?'#6fe8ff':c;
+    if(full&&special&&this.crowd>.7){
+      this.flourish(1,x,y-.65,z,2.58,.61,col,p.src.team);
+      if(this.flash&&!this.resonance.calm)comets(this,x,y,z,2.82,1.85,col,.62);
+    }
+    const n=full?(special?16:8):vis==='minionbolt'?3:5;
+    const push=special?5.2:3;
+    this.burst(x,y,z,{n,c:col,c2,type:vis==='waterdragon'?P.drop:P.spark,
+      s:full?.43:.27,sp:full?7:4,life:full?.39:.25,g:-8,
+      vx:(p?.dx||0)*push,vz:(p?.dz||0)*push,vy:1.4});
+    if(full&&this.flash&&!this.resonance.calm)
+      this.one(x,y,z,{c:col,s:special?2.4:1.3,s1:.25,life:.16,k:1.35});
+  }
 
   /* ----- areas ----- */
   areaAdd(a, src, hostile) {
@@ -229,10 +288,13 @@ export class Vfx {
   areaHit(ev) {
     const o = this.areas.get(ev.id), [c, c2, tr] = o ? [o.c, o.c2, o.tr] : ['#fff', '#fff', '#fff'], x = ev.x, z = ev.z, r = ev.r, y = groundY(x, z);
     // Damage-over-time ticks share one eruption to avoid a full-screen wash.
-    if(o && r>1 && (!o.started || this.time-o.started>.72)){
+    if(o && r>1 && (o.started==null || this.time-o.started>.72)){
       o.started=this.time;
       const heal=ev.vis==='healfield';
-      this.flourish(heal?2:1,x,Math.max(y,unitY(x,z))+.18,z,r,heal ? .94 : .66,c,o.src?.team,.9);
+      const floor=Math.max(y,unitY(x,z))+.18;
+      if(ev.n>0 && o.src?.kind==='hero'){
+        this.wakes.impact(this,o.src,x,floor,z,o.src.dir,Math.min(4.2,r*1.14));
+      }else this.flourish(heal?2:1,x,floor,z,r,heal ? .94 : .66,c,o.src?.team,.9);
     }
     switch (ev.vis) {
       case 'goldring': this.slash(x, y + 1, z, 0, r, tr, '#fff', { full: 1, dur: 0.4 }); this.ring(x, z, r, tr, '#fff'); this.burst(x, y + 0.5, z, { n: 26, c: tr, c2, type: P.spark, s: 0.5, sp: 13, life: 0.45, flat: 1 }); break;
@@ -284,17 +346,43 @@ export class Vfx {
       case 'dragonbreath': { const m = get?.(e.id); if (!m) break; this.breath = { m, dx: e.dx, dz: e.dz, t: 0, d: e.t + 0.8, at: e.t }; break; } default:
     }
   }
-  melee(u, t, e) { const [c, c2, tr] = this.colors(u), y = unitY(t.x, t.z) + (t.kind === 'minion' ? 0.7 : 1.15), d = Math.atan2(t.x - u.x, t.z - u.z); if (u.kind === 'hero') { const big = e.crit || e.vis;
-      this.flourish(0,t.x,y,t.z,big?2.32:1.13,big ? .43 : .265,big?tr:c,u.team,big?1:.71); this.slash(u.x, unitY(u.x, u.z) + 1.15, u.z, d, Math.min(3.6, u.range + 0.6), big ? tr : c, c2, { tilt: R(-0.45, 0.45), dur: 0.26, flip: Math.random() < 0.5 }); this.burst(t.x, y, t.z, { n: big ? 14 : 7, c, c2, type: P.spark, s: 0.4, sp: big ? 10 : 7, life: 0.32, g: -8 }); this.one(t.x, y, t.z, { c: big ? tr : c, s: big ? 2.4 : 1.4, s1: 0.2, life: 0.14, k: 1.4 }); this.one(t.x, y, t.z, { type: P.star, c: c2, c2: '#fff', s: big ? 3 : 1.7, s1: 0.3, life: 0.16, k: 2.2 }); if (big) this.ring(t.x, t.z, 1.8, tr, '#fff', { dur: 0.28 }); } else this.burst(t.x, y, t.z, { n: 3, c, type: P.spark, s: 0.25, sp: 4, life: 0.22 }); }
+  melee(u, t, e) {
+    const [c,c2,tr]=this.colors(u), y=unitY(t.x,t.z)+(t.kind==='minion'?.7:1.15);
+    if(u.kind!=='hero'){
+      this.burst(t.x,y,t.z,{n:3,c,type:P.spark,s:.25,sp:4,life:.22});
+      return;
+    }
+    const d=Math.atan2(t.x-u.x,t.z-u.z), big=e.crit||e.vis;
+    // Match the stroke to the animation combo, including cancelled windups.
+    const actor=this.heroes?.get(u.id), an=actor?.an;
+    const attacks=an?.st?.atk??u.hero.atk;
+    const move=actor?.duel?.stroke??attacks[((an?.combo||u.atkN||1)-1)%attacks.length];
+    const heavy=move==='smash'||move==='slash3', thrust=move==='thrust'||move==='stab';
+    const reach=Math.min(3.6,u.range+.6), hand=unitY(u.x,u.z)+1.15;
+    if(actor?.vis){
+      const wake=this.wakes.release(this,u,hand,d,reach*(heavy?1.12:1));
+      if(!wake||(!thrust&&this.crowd>.66)){
+        const tilt=move==='smash'?1.06:move==='slash2'?-.49:move==='slash3'?.12:.37;
+        this.slash(u.x,hand,u.z,d,reach,big?tr:c,c2,{
+          tilt,dur:heavy?.31:.23,flip:move==='slash2',full:move==='slash3'
+        });
+      }
+    }
+    this.burst(t.x,y,t.z,{n:big?14:7,c,c2,type:P.spark,s:.4,sp:big?10:7,life:.32,g:-8});
+    this.one(t.x,y,t.z,{c:big?tr:c,s:big?2.4:1.4,s1:.2,life:.14,k:1.4});
+    if(this.flash)this.one(t.x,y,t.z,{type:P.star,c:c2,c2:'#fff',s:big?3:1.7,s1:.3,life:.16,k:2.2});
+    if(big)this.ring(t.x,t.z,1.8,tr,'#fff',{dur:.28});
+  }
   death(u) { const y = unitY(u.x, u.z), [c, c2] = this.colors(u); if (u.kind === 'hero') {
       this.flourish(3,u.x,y+.22,u.z,2.26,1.42,c,u.team);
       this.burst(u.x, y + 1, u.z, { n: 30, c, c2, type: P.glow, s: 0.45, sp: 2, vy: 2.5, life: 1.3, r: 0.6, h: 1 }); this.ring(u.x, u.z, 2.6, c, c2, { dur: 0.7 }); } else if (u.kind === 'minion') this.burst(u.x, y + 0.6, u.z, { n: 7, c, c2, s: 0.35, sp: 1, vy: 2, life: 0.7, r: 0.3 }); else if (u.kind === 'monster') this.burst(u.x, y + 1, u.z, { n: u.epic ? 80 : 18, c: u.type === 'ember' || u.type === 'fire' ? '#ff8a3c' : '#8affd8', c2: '#fff', s: u.epic ? 1 : 0.5, sp: u.epic ? 8 : 3, vy: 2, life: 1.2, r: u.r }); }
   towerFall(x, z, team, big) { const c = team ? '#ff6a36' : '#3ac8ff'; this.flourish(3,x,groundY(x,z)+.15,z,big?5:3.6,1.65,c,team); comets(this,x,groundY(x,z)+2,z,big?11:6,big?10:5,c,big?2.4:1.45);
     this.boom(x, z, big ? 9 : 5, c, '#fff', big ? 3 : 2); this.dust(x, z, big ? 8 : 5); for (let i = 0; i < 3; i++) this.ring(x, z, (big ? 14 : 8) * (0.5 + i * 0.25), c, '#fff', { dur: 0.9, delay: i * 0.15 }); this.pillar(x, z, big ? 3 : 1.6, big ? 26 : 14, c, '#fff', { dur: big ? 2.2 : 1.2 }); this.burst(x, groundY(x, z) + 3, z, { n: big ? 90 : 40, c, c2: '#fff', type: P.shard, s: 0.6, s1: 0.3, sp: big ? 18 : 11, g: -12, life: 1.6 }); }
   update(dt) {
+    this.wakes.update(dt);
     this.time += dt; this.chorus.update(this.time); this.resonance.update(dt); this.add.u.t.value = this.norm.u.t.value = this.time; const L = this.live; for (let i = L.length - 1; i >= 0; i--) { const e = L[i]; e.t += dt; if (e.t < 0) continue; if (e.dead || e.t >= e.life) { e.m.visible = false; (this.pool[e.key] ??= []).push(e.m); L[i] = L[L.length - 1]; L.pop(); continue; } e.m.visible = true; e.fn(e.t / e.life, e.m, e.t); }
     for (const l of this.lights) { if (l.t > 0) { l.t -= dt; l.l.intensity = Math.max(0, l.t / l.d) * l.i; } else l.l.intensity = 0; } const b = this.breath; if (b) { b.t += dt; if (b.t > b.d || !b.m.alive) this.breath = null; else if (b.t > b.at * 0.55) { const y = groundY(b.m.x, b.m.z); for (let i = 0; i < 3; i++) this.burst(b.m.x + b.dx * 3.4, y + 3.2, b.m.z + b.dz * 3.4, { n: 3, c: '#2ad0ff', c2: '#e0ffff', type: i ? P.flame : P.spark, s: 1.1, s1: 2.4, sp: 2.5, vx: b.dx * 16, vz: b.dz * 16, vy: -4.5, life: 0.6, drag: 1 }); } }
     for (let i = this.rib.length - 1; i >= 0; i--) if (!this.rib[i].update(dt)) { this.ribF.push(this.rib[i]); this.rib.splice(i, 1); } this.ghosts.update(dt); this.add.flush(); this.norm.flush();
   }
-  clear() { this.chorus.clear(); this.resonance.clear(); this.ghosts.clear(); for (const r of this.rib) { r.m.visible = false; this.ribF.push(r); } this.rib.length = 0; for (const e of this.live) { e.m.visible = false; (this.pool[e.key] ??= []).push(e.m); } this.live.length = 0; for (const e of this.projs.values()) { e.g.removeFromParent(); } this.projs.clear(); this.areas.clear(); this.breath = null; }
+  clear() { this.wakes.clear(); this.chorus.clear(); this.resonance.clear(); this.ghosts.clear(); for (const r of this.rib) { r.m.visible = false; this.ribF.push(r); } this.rib.length = 0; for (const e of this.live) { e.m.visible = false; (this.pool[e.key] ??= []).push(e.m); } this.live.length = 0; for (const e of this.projs.values()) { e.g.removeFromParent(); } this.projs.clear(); this.areas.clear(); this.breath = null; }
 }

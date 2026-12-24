@@ -3,6 +3,8 @@
 import { clampWalkable, findPath, lineClear } from '../sim/nav.js';
 import { bushAt } from '../sim/map.js';
 import { engage } from './dueling.js';
+import { descend } from './angles.js';
+import { prioritize } from './priority.js';
 
 const skill = { easy: .13, novice: .13, normal: .43, hard: .68, master: .84, legend: .98 };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -31,9 +33,14 @@ export class Hunters {
       home: location(u), scout: this.sim.time + 8 + r()*6,
       scan: assist ? 0 : this.sim.time + r() * .28, route: [], repath: 0,
       heal: 0,
+      regroup:0, exitUntil:0, bouts:0, visible:[], pack:0,
       moveUntil: 0, wait: 0,
       last: location(u), check: 1.4, target: null,
     };
+    // A persistent temperament per rival. Reuse the scouting draw to
+    // preserve the deterministic random stream shared with the arena.
+    const style=Math.floor((b.scout-this.sim.time-8)*.5);
+    b.style=style===0?'rush':style===1?'weave':'counter';
     this.minds.set(u.id, b);
     return b;
   }
@@ -59,6 +66,8 @@ export class Hunters {
   // whether a human controls them. Stick with a duel unless flanked.
   sense(b, u, margin) {
     const sim = this.sim;
+    b.visible.length=0;
+    b.pack=0;
     if (sim.free && u!==sim.me) return !sim.me.dead && dist(u,sim.me) < 26 && sim.clear(u,sim.me) ? sim.me : null;
     let best = null, score = Infinity;
     const range = sim.zone.r < 19 ? 24 : b.assist ? 21 : sim.time < b.scout && !u.combat ? 7 : 17;
@@ -74,10 +83,20 @@ export class Hunters {
         if (!locked && facing < -.35*d && !v.windup) continue;
       }
       const flank = !locked && d<4.2 && (v.windup || v.casting);
-      const cost = d - (locked ? 2.8 : flank ? 1.6 : 0) + (v.hp / v.maxHp) * 1.2;
+      // Finish a committed attack on the original target. Defending a
+      // flank does not entail switching the shoulder camera to that blade.
+      if (locked && (d<7 && (u.windup || u.beat || u.followTime || u.casting || u.bridge===v ||
+          u.riposteTarget===v || u.linkChain&&u.linkTarget===v || sim.time<b.exitUntil) ||
+          sim.time<b.inherit) && sim.clear(u,v)) return v;
+      if (b.assist) {
+        if (sim.clear(u,v)) b.visible.push(v);
+        continue;
+      }
+      const sticky = b.stick>sim.time ? 4.5 : 2.8;
+      const cost = d - (locked ? sticky : flank ? 1.6 : 0) + (v.hp / v.maxHp) * 1.2;
       if (cost < score && sim.clear(u, v)) { score = cost; best = v; }
     }
-    return best;
+    return b.assist ? prioritize(sim,b,u) : best;
   }
 
   // Loot and patrol locally. A rival forced off the edge moves to the
@@ -121,7 +140,7 @@ export class Hunters {
 
     if (!b.roam || t > b.moveUntil || dist(u, b.roam) < 2 || inward(b.roam, zone) < buffer) {
       // A short lookout between runs keeps rivals spread across the valley.
-      if (b.roam && zone.r > 25) b.wait = t + (b.assist ? .1 + r()*.22 : .7 + r()*1.9);
+      if (b.roam && zone.r > 25) b.wait = t + (b.assist ? .06 + r()*.11 : .16 + r()*.54);
       b.moveUntil = t + 5 + r() * 3;
       let goal;
       for (let i = 0; i < 6; i++) {
@@ -144,6 +163,7 @@ export class Hunters {
     const interval = (target ? .22 : .35) - s * .11 + r() * .08;
     b.scan = t + interval;
     if (target) {
+      if (target!==b.target) b.stick=t+.82;
       b.trace = { ...location(target), at: t, until: t + 1.25 };
       b.canClose = lineClear(u.x, u.z, target.x, target.z);
       // In a crowded fight, approach an occupied flank from the side.
@@ -183,10 +203,15 @@ export class Hunters {
   }
 
   follow(b, u, key, t) {
-    if (b.cache && !b.cache.taken && dist(u, b.cache) < 2.05 && Math.abs(b.cache.y-u.y) < 1.7) {
+    if (b.cache && !b.cache.taken && dist(u, b.cache) < 2.54 && Math.abs(b.cache.y-u.y) < 1.7) {
       if (b.cache===this.sim.delivery && !b.cache.available) {
-        // Watch the chest rather than hammer the pickup button during descent.
-        key.yaw=Math.atan2(b.cache.x-u.x,b.cache.z-u.z);
+        // Patrol a short arc while the drop descends, facing outwards.
+        const r=dist(b.cache,u),a=r>.05?Math.atan2(u.x-b.cache.x,u.z-b.cache.z):u.yaw;
+        const drift=clamp((1.47-r)*.78,-.42,.67);
+        const tangent=b.side*.19;
+        key.dx=Math.sin(a)*drift+Math.cos(a)*tangent;
+        key.dz=Math.cos(a)*drift-Math.sin(a)*tangent;
+        key.yaw=a;
         key.locked=true;
         return;
       }
@@ -194,12 +219,20 @@ export class Hunters {
       return;
     }
     if (this.ascend(u,this.sim.free ? this.sim.me : b.cache,key)) return;
+    if (descend(this.sim,u,b.cache,key)) return;
     if (t < b.wait && b.goal === b.roam) {
       key.yaw = u.yaw + b.side * .012;
       return;
     }
     while (b.route.length && dist(u, b.route[0]) < .8) b.route.shift();
-    if (!b.route.length) return;
+    if (!b.route.length) {
+      // A ground drop under a tower can be projected to the nearest
+      // walkable cell outside pickup range. Don't stand on that cell.
+      if (b.cache && !u.air && !b.cache.taken) {
+        b.skip=b.cache;b.retry=t+6;b.cache=null;b.repath=b.scan=0;
+      }
+      return;
+    }
     const q = b.route[0];
     move(key, q.x-u.x, q.z-u.z);
     key.yaw = Math.atan2(key.dx, key.dz);
@@ -244,8 +277,15 @@ export class Hunters {
     return this.controls(u,b,this.sim.time,Infinity,false);
   }
 
-  survive() {
-    return this.planInputs(this.sim.me, this.automatic());
+  survive(preferred,view) {
+    const m=this.sim.me,b=this.automatic();
+    b.view=view;
+    if(preferred && !preferred.dead && preferred!==m && this.sim.units.includes(preferred)){
+      b.target=preferred;
+      b.inherit=this.sim.time+.32;
+      b.stick=this.sim.time+.76;
+    }
+    return this.planInputs(m,b);
   }
 
   think(u) {
@@ -254,7 +294,7 @@ export class Hunters {
 
   planInputs(u,b) {
     const t = this.sim.time, margin = inward(u, this.sim.zone);
-    if (!u.dead && !u.hook && (t >= b.scan || b.target?.dead || b.cache?.taken))
+    if (!u.dead && !u.hook && !u.dash && !u.diving && (t >= b.scan || b.target?.dead || b.cache?.taken))
       this.plan(b, u, t, margin);
     return this.controls(u,b,t,margin,true);
   }
@@ -263,20 +303,39 @@ export class Hunters {
     const key = this.reset(b,u), zone = this.sim.zone;
     const v = b.target;
     if (v && !v.dead) key.target = v;
-    if (u.dead || u.stun > 0 || u.hook || u.diving || u.dash) return key;
+    if (u.dead || u.stun > 0 || u.hook || u.diving || u.dash || u.flow) return key;
     if (key.target) engage(this,b,u,key,t);
     else {
       b.duel = null;
       if (roam) this.follow(b,u,key,t);
-      if (u.air && u.vy < -1 && u.stamina > 20) key.glide = true;
+      if (u.air && u.vy < -1 && u.stamina > 20 && (!b.cache || dist(u,b.cache)>5)) key.glide = true;
     }
-    if (u.flasks && u.hp < u.maxHp*(b.assist ? .56 : .48) && t > b.heal && !u.healCD &&
+    // Picking up a nearby supply does not require breaking the lock or
+    // walking towards the chest. Share the same E/F reach and line of
+    // movement as the keyboard. Never divert off a live parry.
+    if(v&&roam&&!this.sim.free&&!u.windup&&!u.casting&&!key.dash&&t>=(b.gather??0)){
+      b.gather=t+(b.assist?.16:.38);
+      const cache=this.sim.nearest(u);
+      if(cache&&(!this.sim.delivery||dist(this.sim.delivery,u)>2.54||this.sim.delivery.available)){
+        key.use=true;
+      }
+    }
+    const swarmed=b.assist && b.duel?.pressure>.68 && u.armor<30;
+    const engaged=v&&(v.windup||v.casting||u.stamina<22||u.air||
+      b.duel?.attack||t<b.crossfire);
+    const critical=b.assist&&u.hp+u.armor<u.maxHp*(swarmed?.61:engaged?.55:.45);
+    // The game accepts a potion during a guard or skill input. Keep the
+    // actual dodge/attack decision and avoid wasting the heal while locked.
+    if(b.assist&&u.flasks&&!u.healCD&&!u.windup&&!u.casting&&!key.jump&&!key.dash&&
+       (critical||u.hp<u.maxHp*.56&&(!v||dist(u,v)>4||v.stun||key.guard||t<b.exitUntil))){
+      key.heal=true;
+    }else if (!b.assist&&u.flasks && u.hp < u.maxHp*.48 && t > b.heal && !u.healCD &&
         !u.windup && !u.casting && !key.guard && !key.jump && !key.dash && !key.ult &&
-        (!v || dist(u,v)>4 || v.stun || u.hp<u.maxHp*.31)) {
+        (!v || dist(u,v)>4 || v.stun || u.hp<u.maxHp*.31 || t<b.exitUntil)) {
       key.attack = key.arts = key.aim = key.hook = false;
       key.heal = true; b.heal = t + 3.5;
     }
-    if (v && margin < Math.min(3, zone.r*.3)) {
+    if (v && !key.dash && margin < Math.min(3, zone.r*.3)) {
       const d = Math.max(.1, dist(u, zone));
       const weight = margin < .5 ? 1.9 : .75;
       move(key, key.dx + weight*(zone.x-u.x)/d, key.dz + weight*(zone.z-u.z)/d);

@@ -17,7 +17,7 @@ import { settings, addRecord } from './game/settings.js';
 import { Lobby } from './ui/lobby.js';
 import { Home } from './ui/home.js';
 import { ornaments, emblem } from './ui/ornament.js';
-import { Hud } from './ui/hud.js';
+import { Hud, warmWatchCards } from './ui/hud.js';
 import { Panels } from './ui/panels.js';
 import { Results } from './ui/results.js';
 import { makePortraits, loadPortraits, portrait } from './ui/portrait.js';
@@ -57,7 +57,12 @@ class App {
   async play(cfg, kind = 'play') {
     if (this.busy) return; if(this.photo?.active)this.photo.exit(); this.busy = true; this.results?.dispose(); this.results = null; this.lobby?.dispose(); this.lobby = null; this.match?.ui?.dispose(); this.match?.dispose(); this.match = null; this.timers = []; this.panels.hide(); this.cfg = cfg; this.kind = kind; const T = cfg.teams.map((t) => t), V = el('div#vs'), card = (x) => { const h = HEROES[x.hero]; return `<div class="vc ${x.human && kind !== 'replay' ? 'me' : ''}" style="background-image:url(${portrait(x.hero, x.skin || 0)});animation-delay:${Math.random() * 0.2}s"><div><b>${h.name}</b><small>${h.title}</small><small>${POSITIONS[x.pos]} · ${x.human ? '玩家' : 'AI ' + (DIFFICULTY[x.diff || cfg.difficulty]?.name || '')}</small><span class="row" style="margin-top:4px">${(x.spells || h.spells).map((s) => `<i class="ico" style='background-image:${spellIcon(s)}'></i>`).join('')}</span></div></div>`; };
     const key = settings.theme === 'auto' ? (cfg.themeKey ??= Object.keys(THEMES)[(Math.random() * Object.keys(THEMES).length) | 0]) : settings.theme; for (const x of cfg.teams.flat()) { this.portraits([[x.hero, x.skin || 0]]); } V.innerHTML = `<div class="tm">${T[0].map(card).join('')}</div><div class="vsm"><span>${MODES[cfg.mode].name}</span><div class="lb"><i></i></div><b>对决</b><div class="lb"><i></i></div><span>${THEMES[key].name}</span></div><div class="tm r">${T[1].map(card).join('')}</div>`; this.ui.append(V); const bars = V.querySelectorAll('.lb i'), pr = (v) => bars.forEach((b) => { b.style.width = v * 100 + '%'; }); const t0 = performance.now(); await tick(); await tick(); if (this.stage.world.themeKey !== key) await this.stage.setTheme(key); pr(0.2); await tick();
-    const m = new Match(this, cfg, kind); let n = 0; await m.load(async () => { pr(Math.min(0.95, 0.2 + ++n * 0.03)); await tick(); }); this.match = m; m.ui = new Hud(this, m); m.start(m.ui); this.stage.ft.length = 0; m.frame(0.001); m.frame(0.001); pr(1); this.audio.music('battle'); this.audio.setHeat(0); const left = 2200 - (performance.now() - t0); if (left > 0) await new Promise((r) => setTimeout(r, left)); V.classList.add('out'); setTimeout(() => V.remove(), 650); this.lastT = performance.now(); this.busy = false; this.stage.canvas.focus?.({ preventScroll: true });
+    const m = new Match(this, cfg, kind);
+    const cards = m.me ? null : warmWatchCards(m.sim.heroes);
+    let n = 0;
+    await m.load(async () => { pr(Math.min(0.95, 0.2 + ++n * 0.03)); await tick(); });
+    await cards;
+    this.match = m; m.ui = new Hud(this, m); m.start(m.ui); this.stage.ft.length = 0; m.frame(0.001); m.frame(0.001); pr(1); this.audio.music('battle'); this.audio.setHeat(0); const left = 2200 - (performance.now() - t0); if (left > 0) await new Promise((r) => setTimeout(r, left)); V.classList.add('out'); setTimeout(() => V.remove(), 650); this.lastT = performance.now(); this.busy = false; this.stage.canvas.focus?.({ preventScroll: true });
   }
   finish(m) { if (this.match !== m || this.results) return; if(this.photo?.active)this.photo.exit(); m.ui?.dispose(); m.ui = null; m.ctl?.dispose(); m.ctl = null; if (m.kind === 'play' && m.me && !m.sim.mode.training) { const r = m.sim.ratings().find((x) => x.id === m.me.id), s = m.me.st; addRecord({ at: Date.now(), hero: m.me.hero.id, mode: m.cfg.mode, diff: m.cfg.difficulty, win: m.sim.over.winner === m.team, k: s.k, d: s.d, a: s.a, score: r.score, mvp: !!r.mvp, dmg: s.heroDmg, t: m.sim.over.t }); } this.results = new Results(this, m); }
   restart() { const c = this.cfg; this.play({ ...c, replayLog: undefined, seed: (Math.random() * 2 ** 31) | 0 }, this.kind === 'replay' ? 'play' : this.kind); }
