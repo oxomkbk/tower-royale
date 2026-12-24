@@ -93,7 +93,21 @@
       <a href="screenshot/05-spirit-gate.jpg"><img src="screenshot/05-spirit-gate.jpg" alt="灵门" width="100%"></a>
       <br><sub><b>灵门</b> — 3D 世界中的传送与机关<br>Spirit Gate — portals and mechanisms in the 3D world</sub></td>
   </tr>
+  <tr>
+    <td width="50%">
+      <a href="screenshot/06-step-leisun.jpg"><img src="screenshot/06-step-leisun.jpg" alt="雷隼 · 连击与追击" width="100%"></a>
+      <br><sub><b>雷隼 · 连击</b> — 20 人存活、第 1 圈倒计时与鸣刃追击<br>Leisun — 20 alive, ring-one countdown and Blade Resonance</sub></td>
+    <td width="50%">
+      <a href="screenshot/07-step-yueying.jpg"><img src="screenshot/07-step-yueying.jpg" alt="月影 · 交锋" width="100%"></a>
+      <br><sub><b>月影 · 交锋</b> — 20 人战场中的三连击与技能对拼<br>Yueying — a three-hit exchange in the 20-player arena</sub></td>
+  </tr>
 </table>
+
+<p align="center">
+  <a href="screenshot/08-exploration.jpg"><img src="screenshot/08-exploration.jpg" alt="剑尘 · 自由探索" width="100%"></a>
+</p>
+
+<p align="center"><sub><b>剑尘 · 自由探索</b> — 六连击、青鸾祝福与玄武守卫<br>Jianchen — six-hit combo, Qingluan blessing and the Xuanwu guardian</sub></p>
 
 ## 🚀 快速开始
 
